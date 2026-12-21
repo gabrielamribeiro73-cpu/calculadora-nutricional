@@ -1,0 +1,815 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Calculadora Nutricional</title>
+<meta name="claude:search" content="Calculadora de tabela de informação nutricional para bebidas. Cadastra insumos e fichas técnicas, monta a formulação de cada produto e mostra o rótulo no modelo da IN 75/2020, com arredondamento, %VD e sódio calculado por fórmula química. Visual de painel técnico com o rótulo em papel branco e filetes pretos.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: barra superior com abas; telas de duas colunas (edição | rótulo pronto). O rótulo é o objeto principal: papel branco, filetes pretos, como na embalagem. */
+:root{
+  --bg:#edf0f3; --panel:#ffffff; --ink:#111c26; --mute:#5b6a78; --line:#d3dae1; --soft:#f4f6f8;
+  --accent:#0b5d8f; --accent-ink:#ffffff; --accent-soft:#e1eff8;
+  --warn:#9a5b00; --warn-bg:#fff3d9; --ok:#17673f; --ok-bg:#dff3e8; --bad:#b3261e; --lupa:#111c26;
+  --focus:#0b5d8f;
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1319; --panel:#161d25; --ink:#e8eef3; --mute:#97a6b4; --line:#2a3541; --soft:#1b242d;
+  --accent:#62b8e6; --accent-ink:#06202f; --accent-soft:#16303f;
+  --warn:#f0b65a; --warn-bg:#33270f; --ok:#6fd09b; --ok-bg:#123324; --bad:#ff8f86; --lupa:#e8eef3; --focus:#62b8e6; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1319; --panel:#161d25; --ink:#e8eef3; --mute:#97a6b4; --line:#2a3541; --soft:#1b242d;
+  --accent:#62b8e6; --accent-ink:#06202f; --accent-soft:#16303f;
+  --warn:#f0b65a; --warn-bg:#33270f; --ok:#6fd09b; --ok-bg:#123324; --bad:#ff8f86; --lupa:#e8eef3; --focus:#62b8e6; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--font);padding-block:0 3rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30}
+.wrap{max-width:1240px;margin:0 auto}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);padding:14px 0 0;border-bottom:1px solid var(--line);margin-bottom:18px}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.brand b{font-size:1.2rem;letter-spacing:-.01em}
+.brand span{color:var(--mute);font-size:.8rem}
+nav#tabs{display:flex;gap:2px;overflow-x:auto;margin-top:10px;scrollbar-width:none}
+.tab{padding:9px 14px;color:var(--mute);text-decoration:none;font-weight:500;border-bottom:3px solid transparent;white-space:nowrap}
+.tab:hover{color:var(--ink)}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+h2{font-size:1.1rem;margin:0 0 10px;letter-spacing:-.01em}
+h3{font-size:.8rem;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin:22px 0 8px;font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px;min-width:0}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:18px;align-items:start}
+.grid-ing{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.grid2,.grid-ing{grid-template-columns:minmax(0,1fr)}}
+.outp{position:sticky;top:calc(env(safe-area-inset-top,0px) + 96px)}
+@media (max-width:900px){.outp{position:static}}
+.narrow{max-width:640px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:14px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field.wide{grid-column:1/-1}
+@media (max-width:480px){.fields{grid-template-columns:minmax(0,1fr)}}
+label,.lbl{font-size:.78rem;color:var(--mute);font-weight:500}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-width:0;width:100%}
+input[type=number]{font-family:var(--mono);font-size:.9rem}
+input[type=checkbox],input[type=radio]{width:auto;accent-color:var(--accent)}
+textarea{font-family:var(--mono);font-size:.82rem;resize:vertical}
+.sr{position:absolute;left:-9999px}
+.inline{display:flex;gap:8px;align-items:flex-end}.inline.wrap{flex-wrap:wrap}.inline>.field{flex:1 1 180px}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.btnrow.end{margin-top:22px}
+.btn{font:inherit;font-weight:500;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px 14px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.pri:hover{filter:brightness(1.08);color:var(--accent-ink)}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn:disabled{opacity:.6;cursor:progress}
+.x{background:none;border:0;color:var(--mute);font-size:1.2rem;line-height:1;cursor:pointer;padding:4px 8px;border-radius:4px}
+.x:hover{color:var(--bad)}
+.tablewrap{overflow-x:auto;margin:0 0 10px;max-width:100%}
+table{border-collapse:collapse;width:100%}
+table.lines td,table.lines th{padding:5px 6px 5px 0;vertical-align:middle;text-align:left}
+table.lines th,table.plain th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);font-weight:600;border-bottom:1px solid var(--line);padding-bottom:6px}
+table.lines td.n input{width:96px}
+table.plain td,table.plain th{padding:6px 10px 6px 0;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+table.plain.wide{min-width:760px}
+td.n,th.n{text-align:right;font-family:var(--mono);font-size:.85rem;white-space:nowrap}
+table.plain td.n{text-align:right}
+.b{font-weight:500}.src{color:var(--mute);font-size:.78rem;min-width:160px}.vit{font-size:.8rem;color:var(--mute);min-width:200px}
+.note{font-size:.74rem;color:var(--warn);margin-top:2px;max-width:340px}
+.mute{color:var(--mute)}.sm{font-size:.82rem}.bad{color:var(--bad)}
+.big{font-size:1.6rem;margin:6px 0}
+code{font-family:var(--mono);font-size:.82em;background:var(--soft);padding:1px 5px;border-radius:3px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.chip{font-size:.74rem;padding:3px 9px;border-radius:99px;background:var(--soft);color:var(--mute);border:1px solid var(--line)}
+.chip.lupa{background:var(--lupa);color:var(--bg);border-color:var(--lupa);font-weight:700;letter-spacing:.03em}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent;font-weight:600}
+.badge{font-size:.7rem;padding:2px 8px;border-radius:99px;font-weight:600;letter-spacing:0;text-transform:none;vertical-align:middle;margin-left:6px}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.pend{margin-top:18px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:4px;padding:2px 14px 10px;background:var(--soft)}
+.pend ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pend li{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;font-size:.82rem}
+.pend li label{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:.82rem;font-weight:400}
+.pend li.done span{color:var(--mute);text-decoration:line-through}
+details{border-top:1px solid var(--line);padding:10px 0;margin-top:6px}
+summary{cursor:pointer;font-weight:600;font-size:.88rem}
+summary .mute{font-weight:400;margin-left:8px;font-size:.78rem}
+details.imp{border:1px dashed var(--accent);border-radius:6px;padding:10px 14px;margin-top:18px;background:var(--accent-soft)}
+.skip{font-family:var(--mono);font-size:.74rem;white-space:pre-wrap;color:var(--mute);margin:6px 0 0}
+.ingl{list-style:none;margin:14px 0 0;padding:0;max-height:62vh;overflow:auto;display:grid;gap:2px}
+.it{width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;padding:7px 10px;border-radius:0 4px 4px 0;cursor:pointer;color:var(--ink);font:inherit;display:flex;flex-direction:column}
+.it small{color:var(--mute);font-size:.72rem}
+.it:hover{background:var(--soft)}.it.on{background:var(--accent-soft);border-left-color:var(--accent)}
+.radio{border:0;padding:0;margin:0;display:grid;gap:6px}.radio label{display:flex;gap:8px;color:var(--ink);font-size:.86rem;font-weight:400}
+.rules{padding-left:18px;display:grid;gap:6px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;font-size:.84rem;z-index:40}
+/* ---- o rótulo (formato do Anexo IX, Arial/Helvetica conforme Anexo XII) ---- */
+.label{background:#fff;color:#000;border:1.5px solid #000;font-family:Arial,Helvetica,sans-serif;max-width:430px;padding:5px 7px 6px;margin:0 auto}
+.lb-nsig{font-size:.78rem;line-height:1.35;padding:4px 4px 2px}
+.lb-title{font-weight:700;text-align:center;font-size:1.05rem;letter-spacing:.01em;padding:2px 7px 3px;margin:0 -7px 3px;border-bottom:1.5px solid #000}
+.lb-sub{font-size:.8rem;line-height:1.3;padding:0 1px 3px}
+.lb-rule{border-top:6px solid #000;margin:0 -7px 0}
+.label table{width:100%;font-size:.8rem;border-collapse:collapse}
+.label th{font-weight:400;text-align:center;padding:3px 3px;border-bottom:1.5px solid #000}
+.label td{padding:2px 4px;border-bottom:1px solid #000;text-align:center;height:1.65em}
+.label td:first-child,.label th:first-child{text-align:left;padding-right:6px}
+.label th:not(:first-child),.label td:not(:first-child){border-left:1px solid #000;width:19%}
+.label tbody tr:last-child td{border-bottom:2px solid #000}
+.lb-foot{font-size:.62rem;padding-top:3px}
+@media print{body{background:#fff}}
+</style>
+<div class="wrap">
+  <header class="top"><div class="brand"><b>Calculadora Nutricional</b><span>Tabela de informação nutricional · IN 75/2020</span></div><nav id="tabs" aria-label="Seções"></nav></header>
+  <main id="view"></main>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script id="seed" type="application/json">{"ingredients": [{"id": "aroma-de-tutti-frutti-dohler-c-d-2-79009", "name": "Aroma de tutti-frutti - Dohler - cód. 2.79009", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 496, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-de-guaran-dohler-c-d-2-79446", "name": "Aroma de guaraná - Dohler - cód. 2.79446", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 529, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-ma-verde-duas-rodas-c-d-5085050100", "name": "Aroma natural maçã verde - Duas rodas - cód. 5085050100159999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 409, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-a-a-dohler-c-d-9-31464-999", "name": "Aroma açaí - Dohler - cód. 9.31464.999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 344, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "extrato-natural-mirtilo-wsl-c-d-11071", "name": "Extrato natural mirtilo - WSL - cód. 11071", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 0, "u": "kcal/100g"}}, "flags": []}, {"id": "extrato-natural-framboesa-wsl-c-d-11075", "name": "Extrato natural framboesa - WSL - cód. 11075", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 0, "u": "kcal/100g"}}, "flags": []}, {"id": "aroma-frutas-vermelhas-dohler-c-d-2-78946-999", "name": "Aroma frutas vermelhas - Dohler - cód.  2.78946.999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 436, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "extrato-natural-framboesa-wsl-c-d-11042", "name": "Extrato natural framboesa - WSL - cód. 11042", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 0, "u": "kcal/100g"}}, "flags": []}, {"id": "extrato-natural-amora-wsl-c-d-11075", "name": "Extrato natural amora - WSL - cód. 11075", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 0, "u": "kcal/100g"}}, "flags": []}, {"id": "aroma-cereja-duas-rodas-c-d-5085021400049999", "name": "Aroma cereja - Duas rodas - cód. 5085021400049999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 462, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "emuls-o-colorida-artificialmente-sabor-laranja-c", "name": "Emulsão colorida artificialmente sabor laranja - cód. 505004540060 - Duas Rodas", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 71, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-laranja-c-d-505504540018-duas-r", "name": "Aroma natural de laranja - cód. 505504540018  - Duas Rodas", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 518, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-a-car-duas-rodas-c-d-5085001800", "name": "Aroma natural de açúcar Duas Rodas cód. 5085001800109999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 353, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-guaran-duas-rodas-c-d-505508670", "name": "Aroma natural de guaraná Duas Rodas cód. 5055086700609999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 589, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-manga-duas-rodas-c-d-5085051800", "name": "Aroma natural de manga Duas Rodas cód. 5085051800289999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 427, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-coentro-duas-rodas-c-d-50850262", "name": "Aroma natural de coentro Duas Rodas cód. 5085026200009999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 360, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-id-ntico-ao-natural-de-tutti-frutti-dohler", "name": "Aroma idêntico ao natural de tutti-frutti - Dohler - cód.6.27896", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 322, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-abacaxi-dohler-c-d-2-91185", "name": "Aroma natural de abacaxi - Dohler - cód.2.91185", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 0.8, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-identico-ao-natural-de-citrus-c-d-50540304", "name": "Aroma identico ao natural de citrus - cód. 505403040000 - DR", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 90, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-lim-o-siciliano-dr-c-d-50851222", "name": "Aroma natural de limão siciliano DR - cód. 508512220000", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 673, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-artificial-de-framboesa-saporiti-c-d-js-10", "name": "Aroma artificial de framboesa - Saporiti - cód. JS 106", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 380, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-artificial-de-framboesa-duas-rodas-c-d-508", "name": "Aroma artificial de framboesa Duas Rodas cód. 5085036700279999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 459, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-camu-camu-duas-rodas-c-d-508501", "name": "Aroma natural de camu-camu Duas Rodas cód. 5085018800019999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 503, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-gengibre-duas-rodas-c-d-5085038", "name": "Aroma natural de gengibre Duas Rodas cód. 5085038600089999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 549, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-bacuri-duas-rodas-c-d-dr0063731", "name": "Aroma natural de bacuri Duas Rodas cód. DR0063731.0002", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 520, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-acerola-duas-rodas-c-d-50850021", "name": "Aroma natural de acerola Duas Rodas cód. 5085002100129999", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 372, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "extrato-natural-de-maracuj-wsl-c-d-11025", "name": "Extrato natural de maracujá - WSL - cód. 11025", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 0, "u": "kcal/100g"}}, "flags": []}, {"id": "aroma-id-ao-natural-de-morango-duas-rodas-c-d-50", "name": "Aroma ID ao natural de morango - Duas Rodas - cód.508505850007", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 341, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-id-ntico-ao-natural-de-black-cherry-ta0041", "name": "Aroma idêntico ao natural de Black Cherry - TA0041289/001 - Nicrom", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 346, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "nutror-blend-ics-260314", "name": "NUTROR BLEND ICS 260314", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 360.2, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-cana-de-a-car-multisensesweet-c", "name": "Aroma natural de cana-de-açúcar MultisenseSweet- cód.6.11161 - Dohler", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 172, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-jasmin-c-d-8-24255-dohler", "name": "Aroma Natural de Jasmin - cód. 8.24255 - Dohler", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 197, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-uva-verde-c-d-2-79464-dohler", "name": "Aroma Natural de Uva verde - cód. 2.79464 - Dohler", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 568, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-ch-verde-c-d-9-11271-dohler", "name": "Aroma Natural de Chá Verde - cód. 9.11271 - Dohler", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 143, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "aroma-natural-de-tangerina-c-d-6-30258-011-dohle", "name": "Aroma Natural de Tangerina - cód. 6.30258.011 - Dohler", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 640, "u": "kcal/100g"}}, "flags": ["Tem kcal mas sem carboidratos: confira a ficha técnica."]}, {"id": "gludex-201", "name": "Gludex 201", "kind": "acucar", "supplier": "", "code": "", "source": "planilha (BASE DADOS AROMAS)", "nutrients": {"energia": {"v": 296, "u": "kcal/100g"}, "carb": {"v": 76, "u": "g/100g"}, "acuc_tot": {"v": 72, "u": "g/100g"}, "acuc_add": {"v": 72, "u": "g/100g"}}, "flags": []}, {"id": "citrato-de-s-dio", "name": "Citrato de sódio", "kind": "conservante", "supplier": "", "code": "", "source": "fórmula química", "nutrients": {}, "naFormula": "C6H5Na3O7·2H2O", "flags": ["Planilha indicava di-hidratado (PM 294,10), mas o %Na usado (26,71%) corresponde ao anidro (PM 258,07). Confirme na ficha qual forma é usada."]}, {"id": "benzoato-de-s-dio", "name": "Benzoato de sódio", "kind": "conservante", "supplier": "", "code": "", "source": "fórmula química", "nutrients": {}, "naFormula": "C7H5NaO2", "flags": []}, {"id": "edta-diss-dico", "name": "EDTA dissódico", "kind": "conservante", "supplier": "", "code": "", "source": "fórmula química", "nutrients": {}, "naFormula": "C10H14N2Na2O8·2H2O", "flags": ["PM da planilha (372,24) corresponde ao di-hidratado."]}, {"id": "ciclamato-de-s-dio", "name": "Ciclamato de sódio", "kind": "adocante", "supplier": "", "code": "", "source": "fórmula química", "nutrients": {}, "naFormula": "C6H12NNaO3S", "flags": ["Planilha tinha dois fatores (0,1142 e 0,1368); aqui vale a fórmula química."]}, {"id": "sacarina-s-dica", "name": "Sacarina sódica", "kind": "adocante", "supplier": "", "code": "", "source": "fórmula química", "nutrients": {}, "naFormula": "C7H4NNaO3S·2H2O", "flags": ["Planilha usava 10,5% de Na; pela fórmula (PM 241,19, di-hidratada) são 9,53%. Se for anidra, use C7H4NNaO3S."]}, {"id": "premix-smv9993", "name": "Premix SMV9993", "kind": "premix", "supplier": "", "code": "SMV9993", "source": "planilha FICHAS_PREMIX", "nutrients": {"vit_b2": {"v": 549, "u": "mg/kg"}, "vit_b3": {"v": 6860, "u": "mg/kg"}, "vit_b5": {"v": 2290, "u": "mg/kg"}, "vit_b6": {"v": 594, "u": "mg/kg"}, "vit_b12": {"v": 1.097, "u": "mg/kg"}, "taurina": {"v": 640000, "u": "mg/kg"}, "cafeina": {"v": 51200, "u": "mg/kg"}}, "flags": [], "defaultDose": 6.25}, {"id": "premix-g70686", "name": "Premix G70686", "kind": "premix", "supplier": "", "code": "G70686", "source": "planilha FICHAS_PREMIX", "nutrients": {"vit_b2": {"v": 761.9, "u": "mg/kg"}, "vit_b3": {"v": 9523.8, "u": "mg/kg"}, "vit_b5": {"v": 3174.6, "u": "mg/kg"}, "vit_b6": {"v": 825.4, "u": "mg/kg"}, "vit_b12": {"v": 1.5238, "u": "mg/kg"}, "taurina": {"v": 888888.889, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}, "cafeina": {"v": 71111.111, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}}, "flags": [], "defaultDose": 4.5}, {"id": "premix-smv9370", "name": "Premix SMV9370", "kind": "premix", "supplier": "", "code": "SMV9370", "source": "planilha FICHAS_PREMIX", "nutrients": {"vit_b3": {"v": 5714, "u": "mg/kg"}, "vit_b6": {"v": 494, "u": "mg/kg"}, "vit_b12": {"v": 0.914, "u": "mg/kg"}, "vit_c": {"v": 41143, "u": "mg/kg"}, "selenio": {"v": 0.031086, "u": "mg/kg", "note": "Planilha mostrava 9.7 µg/100 ml; pela ficha (0.031086 mg/kg × 3.125 g/L) dá 0.009714. Confira o valor/unidade na ficha."}, "zinco": {"v": 6400, "u": "mg/kg"}, "coq10": {"v": 2157, "u": "mg/kg"}, "cafeina": {"v": 102400.0, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}}, "flags": ["Selênio: divergência entre ficha e valor calculado na planilha."], "defaultDose": 3.125}, {"id": "premix-smv8733", "name": "Premix SMV8733", "kind": "premix", "supplier": "", "code": "SMV8733", "source": "planilha FICHAS_PREMIX", "nutrients": {"vit_b2": {"v": 439.75, "u": "mg/kg"}, "vit_b3": {"v": 5412.26, "u": "mg/kg"}, "vit_b5": {"v": 1691.33, "u": "mg/kg"}, "vit_b6": {"v": 439.75, "u": "mg/kg"}, "vit_b12": {"v": 0.81184, "u": "mg/kg", "note": "Planilha mostrava 51 µg/100 ml; pela ficha (0.81184 mg/kg × 6.25 g/L) dá 0.5074. Confira o valor/unidade na ficha."}, "vit_b9": {"v": 0.081184, "u": "mg/kg", "note": "Planilha mostrava 0.5 µg/100 ml; pela ficha (0.081184 mg/kg × 6.25 g/L) dá 0.05074. Confira o valor/unidade na ficha."}, "taurina": {"v": 27061.31, "u": "mg/kg", "note": "Planilha mostrava 169 mg/100 ml; pela ficha (27061.3 mg/kg × 6.25 g/L) dá 16.91. Confira o valor/unidade na ficha."}, "inositol": {"v": 1353.06, "u": "mg/kg", "note": "Planilha mostrava 8.5 mg/100 ml; pela ficha (1353.06 mg/kg × 6.25 g/L) dá 0.8457. Confira o valor/unidade na ficha."}, "cafeina": {"v": 4143.97, "u": "mg/kg", "note": "Planilha mostrava 26 mg/100 ml; pela ficha (4143.97 mg/kg × 6.25 g/L) dá 2.59. Confira o valor/unidade na ficha."}, "colina": {"v": 5581.4, "u": "mg/kg", "note": "Planilha mostrava 35 mg/100 ml; pela ficha (5581.4 mg/kg × 6.25 g/L) dá 3.488. Confira o valor/unidade na ficha."}}, "flags": ["Vitamina B12: divergência entre ficha e valor calculado na planilha.", "Vitamina B9 (Ác. Fólico): divergência entre ficha e valor calculado na planilha.", "Taurina: divergência entre ficha e valor calculado na planilha.", "Inositol: divergência entre ficha e valor calculado na planilha.", "Cafeína: divergência entre ficha e valor calculado na planilha.", "Colina: divergência entre ficha e valor calculado na planilha."], "defaultDose": 6.25}, {"id": "premix-smv9708", "name": "Premix SMV9708", "kind": "premix", "supplier": "", "code": "SMV9708", "source": "planilha FICHAS_PREMIX", "nutrients": {"vit_b2": {"v": 438.86, "u": "mg/kg"}, "vit_b3": {"v": 5485.71, "u": "mg/kg"}, "vit_b5": {"v": 1691.43, "u": "mg/kg"}, "vit_b6": {"v": 438.86, "u": "mg/kg"}, "vit_b12": {"v": 0.82286, "u": "mg/kg", "note": "Planilha mostrava 51 µg/100 ml; pela ficha (0.82286 mg/kg × 6.25 g/L) dá 0.5143. Confira o valor/unidade na ficha."}, "vit_b9": {"v": 0.08136, "u": "mg/kg", "note": "Planilha mostrava 0.5 µg/100 ml; pela ficha (0.08136 mg/kg × 6.25 g/L) dá 0.05085. Confira o valor/unidade na ficha."}, "taurina": {"v": 270628.57, "u": "mg/kg"}, "colina": {"v": 55760, "u": "mg/kg"}, "cafeina": {"v": 41590, "u": "mg/kg"}, "inositol": {"v": 13714.28, "u": "mg/kg"}, "coq10": {"v": 4571.42, "u": "mg/kg", "note": "Planilha mostrava 3.5 mg/100 ml; pela ficha (4571.42 mg/kg × 6.25 g/L) dá 2.857. Confira o valor/unidade na ficha."}}, "flags": ["Vitamina B12: divergência entre ficha e valor calculado na planilha.", "Vitamina B9 (Ác. Fólico): divergência entre ficha e valor calculado na planilha.", "CoQ10: divergência entre ficha e valor calculado na planilha."], "defaultDose": 6.25}, {"id": "premix-smv8742", "name": "Premix SMV8742", "kind": "premix", "supplier": "", "code": "SMV8742", "source": "planilha FICHAS_PREMIX", "nutrients": {"vit_b2": {"v": 366, "u": "mg/kg"}, "vit_b3": {"v": 4570, "u": "mg/kg"}, "vit_b5": {"v": 1520, "u": "mg/kg"}, "vit_b6": {"v": 396, "u": "mg/kg"}, "vit_b12": {"v": 0.731, "u": "mg/kg"}, "vit_c": {"v": 5330, "u": "mg/kg"}, "vit_d": {"v": 1.52, "u": "mg/kg"}, "magnesio": {"v": 19190, "u": "mg/kg"}, "taurina": {"v": 426670, "u": "mg/kg"}, "cafeina": {"v": 22860, "u": "mg/kg"}, "inositol": {"v": 21330, "u": "mg/kg"}, "arginina": {"v": 30480, "u": "mg/kg"}}, "flags": [], "defaultDose": 9.375}, {"id": "premix-smv9515", "name": "Premix SMV9515", "kind": "premix", "supplier": "", "code": "SMV9515", "source": "planilha FICHAS_PREMIX", "nutrients": {"vit_b1": {"v": 913.43, "u": "mg/kg", "note": "Planilha mostrava 0.34 mg/100 ml; pela ficha (913.43 mg/kg × 4.9 g/L) dá 0.4476. Confira o valor/unidade na ficha."}, "vit_b3": {"v": 7611.94, "u": "mg/kg"}, "vit_b5": {"v": 3805.97, "u": "mg/kg", "note": "Planilha mostrava 1.4 mg/100 ml; pela ficha (3805.97 mg/kg × 4.9 g/L) dá 1.865. Confira o valor/unidade na ficha."}, "vit_b6": {"v": 989.55, "u": "mg/kg", "note": "Planilha mostrava 0.37 mg/100 ml; pela ficha (989.55 mg/kg × 4.9 g/L) dá 0.4849. Confira o valor/unidade na ficha."}, "vit_b12": {"v": 1.82687, "u": "mg/kg", "note": "Planilha mostrava 45 µg/100 ml; pela ficha (1.82687 mg/kg × 4.9 g/L) dá 0.8952. Confira o valor/unidade na ficha."}, "vit_b9": {"v": 0.054806, "u": "mg/kg", "note": "Planilha mostrava 45 µg/100 ml; pela ficha (0.054806 mg/kg × 4.9 g/L) dá 0.02685. Confira o valor/unidade na ficha."}, "taurina": {"v": 761194, "u": "mg/kg"}}, "flags": ["Vitamina B1 (Tiamina): divergência entre ficha e valor calculado na planilha.", "Vitamina B5 (Ác. Pantotênico): divergência entre ficha e valor calculado na planilha.", "Vitamina B6: divergência entre ficha e valor calculado na planilha.", "Vitamina B12: divergência entre ficha e valor calculado na planilha.", "Vitamina B9 (Ác. Fólico): divergência entre ficha e valor calculado na planilha."], "defaultDose": 4.9}, {"id": "premix-bodebrown-smurfs", "name": "Premix Bodebrown Smurfs", "kind": "premix", "supplier": "", "code": "BODEBROWN", "source": "planilha FICHAS_PREMIX", "nutrients": {"vit_d": {"v": 17.5, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}, "vit_e": {"v": 17500.0, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}, "vit_c": {"v": 116666.667, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}, "vit_b1": {"v": 1666.667, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}, "vit_b6": {"v": 1666.667, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}, "vit_b9": {"v": 283.333, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}, "vit_b12": {"v": 2.5, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}, "zinco": {"v": 13333.333, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}}, "flags": [], "defaultDose": 1.2}, {"id": "premix-smv10009", "name": "Premix SMV10009", "kind": "premix", "supplier": "", "code": "SMV10009", "source": "planilha FICHAS_PREMIX", "nutrients": {"vit_b3": {"v": 9523.8, "u": "mg/kg"}, "vit_b5": {"v": 3174.6, "u": "mg/kg"}, "vit_b6": {"v": 825.4, "u": "mg/kg"}, "vit_b12": {"v": 1.5238, "u": "mg/kg"}, "taurina": {"v": 888888.889, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}, "cafeina": {"v": 71111.111, "u": "mg/kg", "derived": true, "note": "Derivado do valor por 100 ml que estava na planilha (sem mg/kg). Confirme na ficha."}}, "flags": ["Valores idênticos aos do G70686 e dosagem 4,5 g/L (cabeçalho dizia 6,25). Provável cópia: confirme na ficha."], "defaultDose": 4.5}, {"id": "extrato-natural-p-ssego-wsl-c-d-11030", "name": "Extrato natural pêssego - WSL - cód. 11030", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (CALORIAS)", "nutrients": {"energia": {"v": 0, "u": "kcal/100g"}}, "flags": ["Na planilha o kcal desta linha era 0: sem dados nutricionais. Confira a ficha."]}, {"id": "aroma-natural-de-abacaxi-dohler-c-d-9-94116-99", "name": "Aroma natural de abacaxi - Dohler - cód. 9.94116.99", "kind": "aroma", "supplier": "", "code": "", "source": "planilha (CALORIAS)", "nutrients": {"energia": {"v": 0, "u": "kcal/100g"}}, "flags": ["Na planilha o kcal desta linha era 0: sem dados nutricionais. Confira a ficha."]}], "products": [{"id": "opa-power-s-a-car", "name": "OPA POWER S/ AÇÚCAR", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-de-tutti-frutti-dohler-c-d-2-79009", "dose": 0.24}, {"ing": "aroma-de-guaran-dohler-c-d-2-79446", "dose": 0.36}, {"ing": "premix-smv9993", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.66}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.0972}], "notes": []}, {"id": "opa-power-original", "name": "OPA POWER ORIGINAL", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-de-tutti-frutti-dohler-c-d-2-79009", "dose": 0.24}, {"ing": "aroma-de-guaran-dohler-c-d-2-79446", "dose": 0.36}, {"ing": "gludex-201", "dose": 142.0}, {"ing": "premix-smv9993", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.56}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": ["A planilha não listava este produto no premix SMV9993, mas as vitaminas eram idênticas: assumido SMV9993."]}, {"id": "opa-power-frutas-vermelhas", "name": "OPA POWER FRUTAS VERMELHAS", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-frutas-vermelhas-dohler-c-d-2-78946-999", "dose": 0.6}, {"ing": "premix-smv9993", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.52}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.108}], "notes": []}, {"id": "opa-power-a-a", "name": "OPA POWER AÇAÍ", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-a-a-dohler-c-d-9-31464-999", "dose": 0.46}, {"ing": "premix-smv9993", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.52}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.0972}], "notes": []}, {"id": "opa-power-laranjinha", "name": "OPA POWER LARANJINHA", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "emuls-o-colorida-artificialmente-sabor-laranja-c", "dose": 0.6}, {"ing": "aroma-natural-de-laranja-c-d-505504540018-duas-r", "dose": 1.4}, {"ing": "premix-smv9993", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.7}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.108}], "notes": []}, {"id": "opa-power-ma-verde", "name": "OPA POWER MAÇÃ VERDE", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-ma-verde-duas-rodas-c-d-5085050100", "dose": 2.0}, {"ing": "premix-smv9993", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.7}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.108}], "notes": []}, {"id": "mormaii-tradicional", "name": "MORMAII TRADICIONAL", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-id-ntico-ao-natural-de-tutti-frutti-dohler", "dose": 1.5}, {"ing": "aroma-natural-de-abacaxi-dohler-c-d-2-91185", "dose": 1.1}, {"ing": "gludex-201", "dose": 120.0}, {"ing": "premix-g70686", "dose": 4.5}, {"ing": "citrato-de-s-dio", "dose": 0.55}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": []}, {"id": "mormaii-ultra", "name": "MORMAII ULTRA", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-de-lim-o-siciliano-dr-c-d-50851222", "dose": 0.1}, {"ing": "aroma-natural-de-laranja-c-d-505504540018-duas-r", "dose": 0.1}, {"ing": "aroma-identico-ao-natural-de-citrus-c-d-50540304", "dose": 0.5}, {"ing": "premix-smv10009", "dose": 4.5}, {"ing": "citrato-de-s-dio", "dose": 0.7}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": ["Dosagem do premix: 4,5 g/L (valores por 100 ml da planilha); cabeçalho indicava 6,25 g/L."]}, {"id": "oz-original", "name": "OZ ORIGINAL", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-de-laranja-c-d-505504540018-duas-r", "dose": 0.38}, {"ing": "aroma-natural-de-a-car-duas-rodas-c-d-5085001800", "dose": 0.68}, {"ing": "aroma-natural-de-guaran-duas-rodas-c-d-505508670", "dose": 0.86}, {"ing": "premix-smv9370", "dose": 3.125}, {"ing": "citrato-de-s-dio", "dose": 0.5}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": []}, {"id": "oz-maracuj", "name": "OZ MARACUJÁ", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-de-guaran-duas-rodas-c-d-505508670", "dose": 0.5}, {"ing": "extrato-natural-de-maracuj-wsl-c-d-11025", "dose": 0.3}, {"ing": "aroma-natural-de-a-car-duas-rodas-c-d-5085001800", "dose": 0.5}, {"ing": "premix-smv9370", "dose": 3.125}, {"ing": "citrato-de-s-dio", "dose": 0.5}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": []}, {"id": "pichau-ma-verde", "name": "PICHAU MAÇÃ VERDE", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-ma-verde-duas-rodas-c-d-5085050100", "dose": 0.8}, {"ing": "premix-smv8733", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.56}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": ["Gludex 201 sem dosagem na planilha (linha em branco): informe a dosagem se o produto leva açúcar."]}, {"id": "pichau-ma-verde-zero", "name": "PICHAU MAÇÃ VERDE ZERO", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-ma-verde-duas-rodas-c-d-5085050100", "dose": 0.8}, {"ing": "premix-smv8733", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.7}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.0972}], "notes": []}, {"id": "pichau-a-a-zero", "name": "PICHAU AÇAÍ ZERO", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-a-a-dohler-c-d-9-31464-999", "dose": 0.8}, {"ing": "premix-smv9708", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.7}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.0972}], "notes": []}, {"id": "pichau-original", "name": "PICHAU ORIGINAL", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-de-tutti-frutti-dohler-c-d-2-79009", "dose": 0.12}, {"ing": "aroma-de-guaran-dohler-c-d-2-79446", "dose": 0.18}, {"ing": "gludex-201", "dose": 142.0}, {"ing": "premix-smv8733", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.56}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": []}, {"id": "pichau-zero-original", "name": "PICHAU ZERO ORIGINAL", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-de-tutti-frutti-dohler-c-d-2-79009", "dose": 0.16}, {"ing": "aroma-de-guaran-dohler-c-d-2-79446", "dose": 0.22}, {"ing": "premix-smv8733", "dose": 6.25}, {"ing": "citrato-de-s-dio", "dose": 0.7}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.0972}], "notes": []}, {"id": "pichau-tropical", "name": "PICHAU TROPICAL", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "extrato-natural-de-maracuj-wsl-c-d-11025", "dose": 0.3}, {"ing": "extrato-natural-p-ssego-wsl-c-d-11030", "dose": 0.2}, {"ing": "aroma-natural-de-abacaxi-dohler-c-d-9-94116-99", "dose": 0.1}, {"ing": "gludex-201", "dose": 142.0}, {"ing": "premix-smv8733", "dose": 6.25}], "notes": ["Sem linha de sódio na planilha original: cadastre benzoato, citrato etc. se houver."]}, {"id": "pichau-black-cherry", "name": "PICHAU BLACK CHERRY", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-id-ntico-ao-natural-de-black-cherry-ta0041", "dose": 0.3}, {"ing": "aroma-id-ao-natural-de-morango-duas-rodas-c-d-50", "dose": 0.2}, {"ing": "nutror-blend-ics-260314", "dose": 19.1}, {"ing": "citrato-de-s-dio", "dose": 0.5}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "sacarina-s-dica", "dose": 0.044}], "notes": ["Sem premix cadastrado (a planilha tinha 4 números soltos sem nome)."]}, {"id": "pichau-energ-tico-zero-cafe-na-zero", "name": "PICHAU ENERGÉTICO ZERO CAFEÍNA - ZERO", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "citrato-de-s-dio", "dose": 0.5}, {"ing": "benzoato-de-s-dio", "dose": 0.2}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": ["Sem aromas/açúcar cadastrados (não havia bloco em CALORIAS)."]}, {"id": "pichau-energ-tico-zero-cafe-na-original", "name": "PICHAU ENERGÉTICO ZERO CAFEÍNA - ORIGINAL", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "gludex-201", "dose": 136.0}, {"ing": "aroma-de-tutti-frutti-dohler-c-d-2-79009", "dose": 0.24}, {"ing": "aroma-de-guaran-dohler-c-d-2-79446", "dose": 0.22}, {"ing": "citrato-de-s-dio", "dose": 0.5}, {"ing": "benzoato-de-s-dio", "dose": 0.2}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": []}, {"id": "pulsar", "name": "PULSAR", "portion": 350, "pack": 350, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-artificial-de-framboesa-duas-rodas-c-d-508", "dose": 0.7}, {"ing": "premix-smv8742", "dose": 9.375}, {"ing": "citrato-de-s-dio", "dose": 0.55}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.4}], "notes": ["Porção divergia entre abas (200/350 ml): assumido 350 ml. Confirme."]}, {"id": "mauy-zero", "name": "MAUY ZERO", "portion": 269, "pack": 269, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "premix-g70686", "dose": 4.5}, {"ing": "citrato-de-s-dio", "dose": 1.5}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.034}, {"ing": "sacarina-s-dica", "dose": 0.068}], "notes": ["Sem aromas/açúcar cadastrados (não havia bloco em CALORIAS).", "Na planilha o sódio do Mauy Zero estava digitado fixo (40 mg/100 ml); agora é calculado pelas dosagens.", "Porção divergia entre abas: confirme."]}, {"id": "mauy-tradicional", "name": "MAUY TRADICIONAL", "portion": 200, "pack": 200, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "premix-g70686", "dose": 4.5}, {"ing": "citrato-de-s-dio", "dose": 1.5}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}, {"ing": "ciclamato-de-s-dio", "dose": 0.06}, {"ing": "sacarina-s-dica", "dose": 0.12}], "notes": ["Sem aromas/açúcar cadastrados (não havia bloco em CALORIAS).", "Porção divergia entre abas: confirme."]}, {"id": "amazon-original", "name": "AMAZON ORIGINAL", "portion": 269, "pack": 269, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-de-a-car-duas-rodas-c-d-5085001800", "dose": 0.52}, {"ing": "aroma-natural-de-guaran-duas-rodas-c-d-505508670", "dose": 0.46}, {"ing": "aroma-natural-de-manga-duas-rodas-c-d-5085051800", "dose": 0.12}, {"ing": "aroma-natural-de-coentro-duas-rodas-c-d-50850262", "dose": 0.072}, {"ing": "premix-smv9515", "dose": 4.9}, {"ing": "citrato-de-s-dio", "dose": 0.55}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": ["Porção divergia entre abas (200/269/350 ml): assumido 269 ml. Confirme."]}, {"id": "amazon-bacuri", "name": "AMAZON BACURI", "portion": 269, "pack": 269, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-de-a-car-duas-rodas-c-d-5085001800", "dose": 0.52}, {"ing": "aroma-natural-de-bacuri-duas-rodas-c-d-dr0063731", "dose": 0.48}, {"ing": "aroma-natural-de-acerola-duas-rodas-c-d-50850021", "dose": 0.51}, {"ing": "premix-smv9515", "dose": 4.9}, {"ing": "citrato-de-s-dio", "dose": 0.5}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": ["Porção divergia entre abas (200/269/350 ml): assumido 269 ml. Confirme."]}, {"id": "amazon-camu-camu", "name": "AMAZON CAMU-CAMU", "portion": 269, "pack": 269, "packDesc": "1 lata", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-de-a-car-duas-rodas-c-d-5085001800", "dose": 0.52}, {"ing": "aroma-natural-de-camu-camu-duas-rodas-c-d-508501", "dose": 0.72}, {"ing": "aroma-natural-de-gengibre-duas-rodas-c-d-5085038", "dose": 0.1}, {"ing": "premix-smv9515", "dose": 4.9}, {"ing": "citrato-de-s-dio", "dose": 0.5}, {"ing": "benzoato-de-s-dio", "dose": 0.25}, {"ing": "edta-diss-dico", "dose": 0.02}], "notes": ["Porção divergia entre abas (200/269/350 ml): assumido 269 ml. Confirme."]}, {"id": "bubble-mix-sabor-uva-verde", "name": "BUBBLE MIX SABOR UVA VERDE", "portion": 310, "pack": 310, "packDesc": "1 copo", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-de-cana-de-a-car-multisensesweet-c", "dose": 0.5}, {"ing": "aroma-natural-de-jasmin-c-d-8-24255-dohler", "dose": 1.0}, {"ing": "aroma-natural-de-uva-verde-c-d-2-79464-dohler", "dose": 0.2}, {"ing": "aroma-natural-de-ch-verde-c-d-9-11271-dohler", "dose": 0.7}, {"ing": "gludex-201", "dose": 99.3}, {"ing": "benzoato-de-s-dio", "dose": 0.2}], "notes": []}, {"id": "bubble-mix-sabor-tangerina", "name": "BUBBLE MIX SABOR TANGERINA", "portion": 310, "pack": 310, "packDesc": "1 copo", "waterNa": 0.76, "lines": [{"ing": "aroma-natural-de-cana-de-a-car-multisensesweet-c", "dose": 0.5}, {"ing": "aroma-natural-de-jasmin-c-d-8-24255-dohler", "dose": 1.0}, {"ing": "aroma-natural-de-tangerina-c-d-6-30258-011-dohle", "dose": 0.2}, {"ing": "aroma-natural-de-ch-verde-c-d-9-11271-dohler", "dose": 0.7}, {"ing": "gludex-201", "dose": 99.3}, {"ing": "benzoato-de-s-dio", "dose": 0.2}], "notes": []}]}</script>
+<script>
+/* ===== MOTOR NUTRICIONAL — IN 75/2020 ===== */
+const NUT = [
+  // id, nome, unidade do rótulo, VDR (Anexo II), limite não significativo (Anexo IV), grupo, recuo (Anexo XI), obrigatório
+  {id:'energia',  n:'Valor energético',      u:'kcal', vdr:2000, sig:4,   g:'macro', ind:0, req:1},
+  {id:'carb',     n:'Carboidratos totais',   u:'g',    vdr:300,  sig:.5,  g:'macro', ind:0, req:1},
+  {id:'acuc_tot', n:'Açúcares totais',       u:'g',    vdr:null, sig:.5,  g:'macro', ind:1, req:1},
+  {id:'acuc_add', n:'Açúcares adicionados',  u:'g',    vdr:50,   sig:0,   g:'macro', ind:2, req:1},
+  {id:'prot',     n:'Proteínas',             u:'g',    vdr:50,   sig:.5,  g:'macro', ind:0, req:1},
+  {id:'gord_tot', n:'Gorduras totais',       u:'g',    vdr:65,   sig:.5,  g:'macro', ind:0, req:1},
+  {id:'gord_sat', n:'Gorduras saturadas',    u:'g',    vdr:20,   sig:.1,  g:'macro', ind:1, req:1},
+  {id:'gord_trans',n:'Gorduras trans',       u:'g',    vdr:2,    sig:.1,  g:'macro', ind:1, req:1},
+  {id:'fibra',    n:'Fibras alimentares',    u:'g',    vdr:25,   sig:.5,  g:'macro', ind:0, req:1},
+  {id:'sodio',    n:'Sódio',                 u:'mg',   vdr:2000, sig:5,   g:'macro', ind:0, req:1},
+  {id:'vit_a',    n:'Vitamina A',            u:'µg',   vdr:800,  sig:0, g:'vit', ind:0, vnote:'VDR em µg RAE'},
+  {id:'vit_d',    n:'Vitamina D',            u:'µg',   vdr:15,   sig:0, g:'vit', ind:0},
+  {id:'vit_e',    n:'Vitamina E',            u:'mg',   vdr:15,   sig:0, g:'vit', ind:0},
+  {id:'vit_k',    n:'Vitamina K',            u:'µg',   vdr:120,  sig:0, g:'vit', ind:0},
+  {id:'vit_c',    n:'Vitamina C',            u:'mg',   vdr:100,  sig:0, g:'vit', ind:0},
+  {id:'vit_b1',   n:'Vitamina B1 (tiamina)', u:'mg',   vdr:1.2,  sig:0, g:'vit', ind:0},
+  {id:'vit_b2',   n:'Vitamina B2 (riboflavina)',u:'mg',vdr:1.2,  sig:0, g:'vit', ind:0},
+  {id:'vit_b3',   n:'Vitamina B3 (niacina)', u:'mg',   vdr:15,   sig:0, g:'vit', ind:0, vnote:'VDR em mg NE'},
+  {id:'vit_b5',   n:'Vitamina B5 (ác. pantotênico)',u:'mg',vdr:5, sig:0, g:'vit', ind:0},
+  {id:'vit_b6',   n:'Vitamina B6',           u:'mg',   vdr:1.3,  sig:0, g:'vit', ind:0},
+  {id:'vit_b7',   n:'Vitamina B7 (biotina)', u:'µg',   vdr:30,   sig:0, g:'vit', ind:0},
+  {id:'vit_b9',   n:'Vitamina B9 (ác. fólico)',u:'µg', vdr:240,  sig:0, g:'vit', ind:0, vnote:'VDR 400 µg DFE = 240 µg de ácido fólico (Anexo XXIII: 1 µg DFE = 0,6 µg de ác. fólico)'},
+  {id:'vit_b12',  n:'Vitamina B12',          u:'µg',   vdr:2.4,  sig:0, g:'vit', ind:0},
+  {id:'calcio',   n:'Cálcio',                u:'mg',   vdr:1000, sig:0, g:'min', ind:0},
+  {id:'cloreto',  n:'Cloreto',               u:'mg',   vdr:2300, sig:0, g:'min', ind:0},
+  {id:'cobre',    n:'Cobre',                 u:'µg',   vdr:900,  sig:0, g:'min', ind:0},
+  {id:'cromo',    n:'Cromo',                 u:'µg',   vdr:35,   sig:0, g:'min', ind:0},
+  {id:'ferro',    n:'Ferro',                 u:'mg',   vdr:14,   sig:0, g:'min', ind:0},
+  {id:'fluor',    n:'Flúor',                 u:'mg',   vdr:4,    sig:0, g:'min', ind:0},
+  {id:'fosforo',  n:'Fósforo',               u:'mg',   vdr:700,  sig:0, g:'min', ind:0},
+  {id:'iodo',     n:'Iodo',                  u:'µg',   vdr:150,  sig:0, g:'min', ind:0},
+  {id:'magnesio', n:'Magnésio',              u:'mg',   vdr:420,  sig:0, g:'min', ind:0},
+  {id:'manganes', n:'Manganês',              u:'mg',   vdr:3,    sig:0, g:'min', ind:0},
+  {id:'molibdenio',n:'Molibdênio',           u:'µg',   vdr:45,   sig:0, g:'min', ind:0},
+  {id:'potassio', n:'Potássio',              u:'mg',   vdr:3500, sig:0, g:'min', ind:0},
+  {id:'selenio',  n:'Selênio',               u:'µg',   vdr:60,   sig:0, g:'min', ind:0},
+  {id:'zinco',    n:'Zinco',                 u:'mg',   vdr:11,   sig:0, g:'min', ind:0},
+  {id:'colina',   n:'Colina',                u:'mg',   vdr:550,  sig:0, g:'min', ind:0},
+  {id:'taurina',  n:'Taurina',               u:'mg',   vdr:null, sig:0, g:'out', ind:0},
+  {id:'cafeina',  n:'Cafeína',               u:'mg',   vdr:null, sig:0, g:'out', ind:0},
+  {id:'inositol', n:'Inositol',              u:'mg',   vdr:null, sig:0, g:'out', ind:0},
+  {id:'coq10',    n:'Coenzima Q10',          u:'mg',   vdr:null, sig:0, g:'out', ind:0},
+  {id:'arginina', n:'Arginina',              u:'mg',   vdr:null, sig:0, g:'out', ind:0},
+];
+const NBYID = Object.fromEntries(NUT.map(n => [n.id, n]));
+
+/* ---- sinônimos para reconhecer nutrientes em texto de ficha técnica ---- */
+const SYN = {
+  energia:['valor energetico','energia','calorias','kcal'],
+  carb:['carboidratos totais','carboidratos','carboidrato'],
+  acuc_tot:['acucares totais','acucares','acucar total'],
+  acuc_add:['acucares adicionados'],
+  prot:['proteinas','proteina'],
+  gord_tot:['gorduras totais','gordura total','lipidios','gorduras'],
+  gord_sat:['gorduras saturadas','gordura saturada'],
+  gord_trans:['gorduras trans','gordura trans'],
+  fibra:['fibras alimentares','fibra alimentar','fibras','fibra'],
+  sodio:['sodio'],
+  vit_a:['vitamina a','vit a','retinol'],
+  vit_d:['vitamina d3','vitamina d','vit d','colecalciferol'],
+  vit_e:['vitamina e','vit e','tocoferol'],
+  vit_k:['vitamina k','vit k','filoquinona'],
+  vit_c:['vitamina c','vit c','acido ascorbico','ascorbato'],
+  vit_b1:['vitamina b1','vit b1','tiamina'],
+  vit_b2:['vitamina b2','vit b2','riboflavina'],
+  vit_b3:['vitamina b3','vit b3','niacina','nicotinamida','niacinamida'],
+  vit_b5:['vitamina b5','vit b5','acido pantotenico','pantotenato'],
+  vit_b6:['vitamina b6','vit b6','piridoxina'],
+  vit_b7:['vitamina b7','vit b7','biotina','vitamina h'],
+  vit_b9:['vitamina b9','vit b9','acido folico','folato'],
+  vit_b12:['vitamina b12','vit b12','cianocobalamina','cobalamina'],
+  calcio:['calcio'], cloreto:['cloreto'], cobre:['cobre'], cromo:['cromo'], ferro:['ferro'],
+  fluor:['fluoreto','fluor'], fosforo:['fosforo'], iodo:['iodo'], magnesio:['magnesio'],
+  manganes:['manganes'], molibdenio:['molibdenio'], potassio:['potassio'], selenio:['selenio'],
+  zinco:['zinco'], colina:['colina'], taurina:['taurina'], cafeina:['cafeina'],
+  inositol:['inositol','mio-inositol'], coq10:['coenzima q10','coq10','q10'], arginina:['l-arginina','arginina'],
+};
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[()\[\]:;_]/g,' ').replace(/\s+/g,' ').trim();
+function matchNutrient(line){
+  const t = ' ' + norm(line) + ' ';
+  let best=null, bl=0;
+  for (const [id,list] of Object.entries(SYN)) for (const w of list){
+    const re = new RegExp('(^|[^a-z0-9])'+w.replace(/[.*+?^${}()|[\]\\-]/g,'\\$&')+'($|[^a-z0-9])');
+    if (re.test(t) && w.length>bl){best=id; bl=w.length;}
+  }
+  return best;
+}
+
+/* ---- unidades ---- */
+const MASSU = {g:1, mg:1e-3, ug:1e-6};
+function parseU(u){
+  let s = String(u||'').toLowerCase().replace(/[μµ]/g,'u').replace(/mcg/g,'ug').replace(/\s+/g,'');
+  if (s==='%') return {num:'g', denG:100};
+  if (s==='ppm') return {num:'mg', denG:1000};
+  const [a,b=''] = s.split('/');
+  const mb = b.match(/^(\d+(?:\.\d+)?)ml$/);   // por volume de bebida pronta (ex.: mg/200ml)
+  if (mb && ['g','mg','ug','ui','kcal','kj'].includes(a)) return {num:a, denG:null, mlBev:+mb[1]};
+  const dens = {'100g':100,'g':1,'ml':1,'kg':1000,'l':1000,'':null};
+  if (!(b in dens) || dens[b]===null) return null;
+  if (!['g','mg','ug','ui','kcal','kj'].includes(a)) return null;
+  return {num:a, denG:dens[b]};
+}
+// quantidade do nutriente por 100 g do insumo, já na unidade do rótulo
+function per100g(nid, v, u, dose){
+  const n = NBYID[nid], p = parseU(u); v = Number(v);
+  if (!n || !p || !isFinite(v)) return NaN;
+  const lab = n.u==='µg' ? 'ug' : n.u;
+  let val;
+  if (nid==='energia'){
+    if (p.num==='kcal') val=v; else if (p.num==='kj') val=v/4.184; else return NaN;
+  } else if (p.num==='ui'){            // Anexo XXIII
+    const f = {vit_a:[3.33,'ug'], vit_d:[40,'ug'], vit_e:[1.49,'mg']}[nid];
+    if (!f) return NaN;
+    val = v/f[0]*MASSU[f[1]]/MASSU[lab];
+  } else if (p.num==='kcal'||p.num==='kj'){ return NaN; }
+  else val = v*MASSU[p.num]/MASSU[lab];
+  if (p.mlBev){ dose=Number(dose); return dose>0 ? val*1000/p.mlBev/dose*100 : NaN; }   // por L de bebida ÷ g/L × 100 g
+  return val*100/p.denG;
+}
+
+/* ---- fórmula química -> massa molar e nº de Na ---- */
+const AM = {H:1.008,C:12.011,N:14.007,O:15.999,Na:22.98977,S:32.06,K:39.098,Ca:40.078,Mg:24.305,Cl:35.45,P:30.974,Fe:55.845,Zn:65.38,F:18.998,I:126.904,Li:6.94,Mn:54.938,Cu:63.546,Se:78.971,B:10.81,Si:28.085,Al:26.982,Cr:51.996,Mo:95.95};
+function parseFormula(str){
+  if (!str) return null;
+  let s = String(str).replace(/[₀-₉]/g,d=>String(d.charCodeAt(0)-0x2080)).replace(/\s+/g,'');
+  s = s.replace(/\.(?=\d*[A-Z(])/g,'·');
+  const parts = s.split(/[·•*]/);
+  const tot = {};
+  const grp = (txt)=>{
+    let i=0;
+    const parse = ()=>{
+      const out={};
+      while(i<txt.length){
+        const c=txt[i];
+        if (c==='('||c==='['){
+          i++; const inner=parse();
+          let m=''; while(/\d/.test(txt[i]||'')) m+=txt[i++];
+          const k=m?+m:1; for(const e in inner) out[e]=(out[e]||0)+inner[e]*k;
+        } else if (c===')'||c===']'){ i++; return out; }
+        else if (/[A-Z]/.test(c)){
+          let el=c; i++; while(/[a-z]/.test(txt[i]||'')) el+=txt[i++];
+          if(!(el in AM)) throw new Error('elemento '+el);
+          let m=''; while(/\d/.test(txt[i]||'')) m+=txt[i++];
+          out[el]=(out[el]||0)+(m?+m:1);
+        } else throw new Error('símbolo '+c);
+      }
+      return out;
+    };
+    return parse();
+  };
+  try{
+    for (const part of parts){
+      const m = part.match(/^(\d+(?:\.\d+)?)?(.*)$/);
+      const k = m[1]?+m[1]:1;
+      const g = grp(m[2]);
+      for (const e in g) tot[e]=(tot[e]||0)+g[e]*k;
+    }
+  }catch(e){ return null; }
+  let mass=0; for (const e in tot) mass+=AM[e]*tot[e];
+  if (!mass) return null;
+  return {mass, na: tot.Na||0, atoms: tot};
+}
+
+/* ---- arredondamento e expressão: Anexo III da IN 75/2020 ---- */
+function rnd(x,n){ if (!(x>=1e-9)) return 0; return Number(Math.round(Number(x+'e'+n))+'e-'+n); }
+const f = (x,n)=> x.toFixed(n).replace('.',',');
+// x: valor exato; unit: 'g' | 'mg' | 'µg' | 'kcal'
+function roundDecl(x, unit){
+  x = Math.round(x*1e9)/1e9;
+  if (!(x>0)) return {r:0, text:'0'};
+  let r, text;
+  if (x>=10){ r=rnd(x,0); text=f(r,0); }
+  else if (x>=1){ r=rnd(x,1); text = Number.isInteger(r)? f(r,0) : f(r,1); }
+  else if (unit==='g'){ r=rnd(x,1); text = r===0?'0':f(r,1); }
+  else { r=rnd(x,2); const secondZero = Math.abs(r*10-Math.round(r*10))<1e-9; text = r===0?'0':(secondZero? f(r,1): f(r,2)); }
+  if (r===0) text='0';
+  return {r, text};
+}
+
+/* ---- cálculo do produto ---- */
+function ingPer100g(ing, nid){
+  let tot=0, ok=false;
+  const e = ing.nutrients && ing.nutrients[nid];
+  if (e){ const v=per100g(nid,e.v,e.u,ing.defaultDose); if (isFinite(v)){tot+=v; ok=true;} }
+  if (nid==='sodio' && ing.naFormula){
+    const fm=parseFormula(ing.naFormula);
+    if (fm && fm.na){ tot += fm.na*AM.Na/fm.mass*1e5; ok=true; }   // mg de Na por 100 g
+  }
+  if (!ok && nid==='energia'){                                      // Anexo XXII: 4/4/9 kcal/g
+    const c=ingPer100g(ing,'carb'), p=ingPer100g(ing,'prot'), g=ingPer100g(ing,'gord_tot');
+    if (c||p||g) return {v:4*c+4*p+9*g, est:true};
+  }
+  return ok? tot : 0;
+}
+function val(o){ return typeof o==='object' ? o.v : o; }
+
+function calcProduct(p, getIng){
+  const T={}, C={}, est=[];
+  for (const l of p.lines){
+    const ing=getIng(l.ing); const dose=Number(l.dose);
+    if (!ing || !(dose>0)) continue;
+    for (const n of NUT){
+      const r=ingPer100g(ing,n.id); const per=val(r); if(!per) continue;
+      if (typeof r==='object' && r.est) est.push(ing.name);
+      const a=per*dose/1000;           // g/L ÷ 10 = g por 100 ml; × (nutriente/100 g)
+      T[n.id]=(T[n.id]||0)+a; (C[n.id]=C[n.id]||[]).push({name:ing.name,amt:a});
+    }
+  }
+  const w=Number(p.waterNa)||0;
+  if (w>0){ T.sodio=(T.sodio||0)+w; (C.sodio=C.sodio||[]).push({name:'Água (sódio basal)',amt:w}); }
+  return {T,C,est};
+}
+
+function buildLabel(p, T, opts={}){
+  const port=Number(p.portion)||0;
+  const x100={}, xp={};
+  for (const n of NUT){ x100[n.id]=T[n.id]||0; xp[n.id]=x100[n.id]*port/100; }
+  const insig = n => x100[n.id]<=n.sig+1e-9 && xp[n.id]<=n.sig+1e-9;
+  const D100={}, Dp={};
+  // regra: valor não significativo (Anexo IV) é declarado 0 quando for assim por 100 ml E por porção
+  const zero={};
+  for (const n of NUT){
+    const unit=n.u;
+    let z = n.g==='macro' ? insig(n) : false;
+    if (n.id==='carb') z = z && insig(NBYID.acuc_tot);
+    if (n.id==='gord_tot') z = z && insig(NBYID.gord_sat) && insig(NBYID.gord_trans);
+    zero[n.id]=z;
+    D100[n.id] = z? {r:0,text:'0'} : roundDecl(x100[n.id],unit);
+    Dp[n.id]   = z? {r:0,text:'0'} : roundDecl(xp[n.id],unit);
+  }
+  const basisRounded = opts.vdBasis==='rounded';
+  const rows=[], omitted=[], OMIT=['prot','gord_tot','gord_sat','gord_trans','fibra'];
+  for (const n of NUT){
+    const show = n.req || D100[n.id].r>0 || Dp[n.id].r>0;
+    if (!show) continue;
+    if (OMIT.includes(n.id) && zero[n.id] && D100[n.id].r===0 && Dp[n.id].r===0){ omitted.push(n.n.toLowerCase()); continue; }
+    let vd='';
+    if (n.vdr){
+      const b = basisRounded ? Dp[n.id].r : xp[n.id];
+      vd = Dp[n.id].r===0 ? '0' : String(Math.round(b/n.vdr*100+1e-9));
+    }
+    rows.push({n, x100:x100[n.id], xp:xp[n.id], d100:D100[n.id].text, dp:Dp[n.id].text, vd, zero:zero[n.id]});
+  }
+  // porções por embalagem (Anexo VI)
+  let pack='';
+  const pk=Number(p.pack)||0;
+  if (port>0 && pk>=473){            // abaixo de 473 ml a porção é a unidade: linha omitida
+    const k=pk/port;
+    if (Math.abs(k-Math.round(k))<1e-9){ const q=Math.round(k); pack = q===1? '1 porção' : q+' porções'; }
+    else if (k>2) pack='Cerca de '+rnd(k,0)+' porções';
+    else pack='Cerca de '+f(rnd(k,1),1)+' porções';
+  }
+  const front=[];
+  if (x100.acuc_add>=7.5) front.push('ALTO EM AÇÚCAR ADICIONADO');
+  if (x100.gord_sat>=3) front.push('ALTO EM GORDURA SATURADA');
+  if (x100.sodio>=300) front.push('ALTO EM SÓDIO');
+  return {rows, pack, front, port, omitted};
+}
+
+if (typeof module!=='undefined') module.exports={NUT,NBYID,per100g,parseFormula,roundDecl,calcProduct,buildLabel,matchNutrient,ingPer100g,parseU,AM};
+
+</script>
+<script>
+/* ===== INTERFACE ===== */
+(function(){
+'use strict';
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='calc-nutri-v1';
+const SEED=JSON.parse($('#seed').textContent);
+const KINDS={aroma:'Aroma / extrato',acucar:'Açúcar / xarope',adocante:'Adoçante',conservante:'Conservante / acidulante',premix:'Premix de vitaminas',outro:'Outro'};
+const UNITS=['g/100g','mg/100g','µg/100g','g/kg','mg/kg','µg/kg','g/g','mg/g','µg/g','%','kcal/100g','kJ/100g','kcal/kg','UI/100g','UI/g','UI/kg','mg/100ml','mg/200ml','mg/269ml','mg/350ml','mg/473ml','µg/100ml','µg/200ml','µg/269ml','µg/350ml','µg/473ml','g/100ml','g/350ml','kcal/100ml'];
+let S, ING={}, sample=null, dl=null;
+const U={tab:'rotulos',prod:null,ing:null,q:'',kind:'',imp:null,confirm:null,msg:''};
+const view=$('#view');
+
+/* ---------- estado ---------- */
+function load(){try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);if(o&&Array.isArray(o.ingredients)&&Array.isArray(o.products))return o;}}catch(e){}return null;}
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}},300);}
+function reindex(){ING=Object.fromEntries(S.ingredients.map(i=>[i.id,i]));}
+function uid(p){return p+Date.now().toString(36)+Math.floor(Math.random()*1e3).toString(36);}
+function clone(o){return JSON.parse(JSON.stringify(o));}
+const getIng=id=>ING[id];
+const curProd=()=>S.products.find(p=>p.id===U.prod)||S.products[0];
+const curIng=()=>ING[U.ing]||S.ingredients[0];
+const num=(v,d=0)=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:d;};
+const fmt=(x,d=2)=>isFinite(x)?x.toLocaleString('pt-BR',{maximumFractionDigits:d,minimumFractionDigits:0}):'—';
+
+/* ---------- navegação ---------- */
+const TABS=[['rotulos','Rótulos'],['insumos','Insumos'],['resumo','Resumo'],['referencia','IN 75'],['dados','Dados']];
+function renderTabs(){$('#tabs').innerHTML=TABS.map(([k,t])=>`<a href="#${k}" class="tab${U.tab===k?' on':''}" ${U.tab===k?'aria-current="page"':''}>${t}</a>`).join('');}
+function route(){const h=(location.hash||'').slice(1);U.tab=TABS.some(t=>t[0]===h)?h:'rotulos';U.confirm=null;render();}
+function render(){renderTabs();({rotulos:renderRotulos,insumos:renderInsumos,resumo:renderResumo,referencia:renderRef,dados:renderDados})[U.tab]();}
+
+/* ---------- pendências ---------- */
+function pendencias(p,res){
+  const out=[];
+  (p.notes||[]).forEach(t=>out.push({k:'p:'+t,t}));
+  const used=p.lines.filter(l=>num(l.dose)>0&&ING[l.ing]);
+  used.forEach(l=>{const ing=ING[l.ing];
+    (ing.flags||[]).forEach(t=>out.push({k:'i:'+ing.id+':'+t,t:ing.name+': '+t}));
+    Object.entries(ing.nutrients||{}).forEach(([nid,e])=>{if(e.note&&NBYID[nid])out.push({k:'n:'+ing.id+nid+e.note,t:ing.name+' · '+NBYID[nid].n+': '+e.note});});
+  });
+  const pk=num(p.pack),po=num(p.portion);
+  if(pk>0&&pk<473&&po!==pk)out.push({k:'u:'+po+'/'+pk,t:'Embalagem menor que 473 ml: a porção é a unidade inteira ('+fmt(pk,2)+' ml), mas está cadastrada como '+fmt(po,2)+' ml.'});
+  p.lines.forEach(l=>{if(!ING[l.ing])out.push({k:'x:'+l.ing,t:'Linha com insumo que não existe mais.'});});
+  if(res&&res.est.length)out.push({k:'e:'+res.est.join(),t:'Energia estimada por 4/4/9 kcal/g (Anexo XXII) em: '+[...new Set(res.est)].join(', ')+'.'});
+  const ack=p.ack||[];
+  return out.filter((o,i,a)=>a.findIndex(x=>x.k===o.k)===i).map(o=>({...o,done:ack.includes(o.k)}));
+}
+
+/* ---------- ROTULOS ---------- */
+function ingOptions(sel){
+  const g={};S.ingredients.forEach(i=>(g[i.kind]=g[i.kind]||[]).push(i));
+  return Object.keys(KINDS).filter(k=>g[k]).map(k=>`<optgroup label="${esc(KINDS[k])}">${g[k].map(i=>`<option value="${esc(i.id)}"${i.id===sel?' selected':''}>${esc(i.name)}</option>`).join('')}</optgroup>`).join('');
+}
+function renderRotulos(){
+  const p=curProd();
+  if(!p){view.innerHTML='<div class="panel"><p>Nenhum produto cadastrado.</p><button class="btn pri" data-act="prodNew">Criar produto</button></div>';return;}
+  U.prod=p.id;
+  const opts=S.products.map(x=>{const r=calcProduct(x,getIng);const n=pendencias(x,r).filter(o=>!o.done).length;return `<option value="${esc(x.id)}"${x.id===p.id?' selected':''}>${esc(x.name)}${n?'  ·  '+n+' a conferir':''}</option>`;}).join('');
+  view.innerHTML=`<div class="grid2">
+  <section class="panel" aria-label="Produto e formulação">
+    <div class="field"><label for="pSel">Produto</label>
+      <div class="inline"><select id="pSel" data-act="prodSel">${opts}</select></div></div>
+    <div class="btnrow"><button class="btn" data-act="prodNew">Novo</button><button class="btn" data-act="prodDup">Duplicar</button><button class="btn ${U.confirm==='prodDel'?'danger':''}" data-act="prodDel">${U.confirm==='prodDel'?'Confirmar exclusão':'Excluir'}</button></div>
+    <div class="fields">
+      <div class="field wide"><label for="pName">Nome</label><input id="pName" data-act="pField" data-f="name" value="${esc(p.name)}"></div>
+      <div class="field"><label for="pPort">Porção (ml)</label><input id="pPort" type="number" inputmode="decimal" step="any" min="0" data-act="pField" data-f="portion" value="${esc(p.portion)}"></div>
+      <div class="field"><label for="pPack">Embalagem (ml)</label><input id="pPack" type="number" inputmode="decimal" step="any" min="0" data-act="pField" data-f="pack" value="${esc(p.pack)}"></div>
+      <div class="field"><label for="pDesc">Medida caseira</label><input id="pDesc" data-act="pField" data-f="packDesc" value="${esc(p.packDesc||'')}" placeholder="ex.: 1 lata"></div>
+      <div class="field"><label for="pWater">Sódio da água (mg/100 ml)</label><input id="pWater" type="number" inputmode="decimal" step="any" min="0" data-act="pField" data-f="waterNa" value="${esc(p.waterNa)}"></div>
+    </div>
+    <h3>Formulação <span class="mute">g de insumo por litro de bebida</span></h3>
+    <div class="tablewrap"><table class="lines"><thead><tr><th>Insumo</th><th>g/L</th><th></th></tr></thead><tbody id="lines">${linesHTML(p)}</tbody></table></div>
+    <button class="btn" data-act="lineAdd">+ Adicionar insumo</button>
+    <div id="pend"></div>
+  </section>
+  <section class="panel outp" aria-label="Resultado"><div id="out"></div></section></div>`;
+  updateOut();
+}
+function linesHTML(p){return p.lines.map((l,i)=>`<tr><td><select id="li-${i}" data-act="lineIng" data-i="${i}" aria-label="Insumo ${i+1}">${ingOptions(l.ing)}${ING[l.ing]?'':`<option value="${esc(l.ing)}" selected>(removido)</option>`}</select></td><td class="n"><input id="ld-${i}" type="number" inputmode="decimal" step="any" min="0" data-act="lineDose" data-i="${i}" value="${esc(l.dose)}" aria-label="Dosagem ${i+1} em g/L"></td><td><button class="x" data-act="lineDel" data-i="${i}" aria-label="Remover linha ${i+1}">×</button></td></tr>`).join('')||'<tr><td colspan="3" class="mute">Sem insumos. Adicione os da formulação.</td></tr>';}
+
+function nsigPhrase(L){const o=L.omitted||[];return o.length?'Não contém quantidades significativas de '+(o.length>1?o.slice(0,-1).join(', ')+' e '+o[o.length-1]:o[0])+'.':'';}
+const NSIG={prot:'proteínas',gord_tot:'gorduras totais',gord_sat:'gorduras saturadas',gord_trans:'gorduras trans',fibra:'fibras alimentares'};
+function splitRows(L){const z=L.rows.filter(r=>r.n.id in NSIG&&r.d100==='0'&&r.dp==='0');const names=z.map(r=>NSIG[r.n.id]);const list=names.length>1?names.slice(0,-1).join(', ')+' e '+names[names.length-1]:names.join('');return {rows:L.rows.filter(r=>!z.includes(r)),phrase:names.length?'Não contém quantidades significativas de '+list+'.':''};}
+function labelName(n){return n.n.replace(/ \(.*\)$/,'')+' ('+n.u+')';}
+function labelHTML(p,L){
+  const SR=splitRows(L);
+  const body=SR.rows.map(r=>`<tr><td style="padding-left:${.35+r.n.ind*.7}em">${esc(labelName(r.n))}</td><td>${r.d100}</td><td>${r.dp}</td><td>${r.vd===''?'':esc(r.vd)}</td></tr>`).join('')+(SR.phrase?`<tr><td colspan="4" style="text-align:left;height:auto;padding:3px 4px">${esc(SR.phrase)}</td></tr>`:'');
+  return `<div class="label"><div class="lb-title">INFORMAÇÃO NUTRICIONAL</div>
+  <div class="lb-sub">${L.pack?'Porções por embalagem: '+esc(L.pack)+'<br>':''}Porção: ${esc(fmt(L.port,2))} ml${p.packDesc?' ('+esc(p.packDesc)+')':''}</div><div class="lb-rule"></div>
+  <table><thead><tr><th></th><th>100 ml</th><th>${esc(fmt(L.port,2))} ml</th><th>%VD*</th></tr></thead><tbody>${body}</tbody></table>
+  ${L.omitted&&L.omitted.length?`<div class="lb-nsig">Não contém quantidades significativas de ${esc(L.omitted.length>1?L.omitted.slice(0,-1).join(', ')+' e '+L.omitted[L.omitted.length-1]:L.omitted[0])}.</div>`:''}
+  <div class="lb-foot">*Percentual de valores diários fornecidos pela porção.</div></div>`;
+}
+function updateOut(){
+  const p=curProd();if(!p)return;
+  const res=calcProduct(p,getIng);
+  const L=buildLabel(p,res.T,{vdBasis:S.settings.vdBasis});
+  const pend=pendencias(p,res);const open=pend.filter(o=>!o.done);
+  /* sódio */
+  const sc=(res.C.sodio||[]).slice().sort((a,b)=>b.amt-a.amt);const stot=res.T.sodio||0;
+  const sodRows=sc.map(c=>`<tr><td>${esc(c.name)}</td><td class="n">${fmt(c.amt,3)}</td><td class="n">${stot?fmt(c.amt/stot*100,1):'—'}%</td></tr>`).join('');
+  /* memória */
+  const mem=NUT.filter(n=>n.req||(res.T[n.id]||0)>0).map(n=>{const r=L.rows.find(x=>x.n.id===n.id);const src=(res.C[n.id]||[]).slice().sort((a,b)=>b.amt-a.amt).slice(0,3).map(c=>esc(c.name.replace(/ - cód.*$/,''))).join('; ');
+    return `<tr><td>${esc(labelName(n))}</td><td class="n">${fmt(res.T[n.id]||0,4)}</td><td class="n">${fmt((res.T[n.id]||0)*L.port/100,3)}</td><td class="n b">${r?r.d100+' · '+r.dp:'0 · 0'}</td><td class="n">${r&&r.vd!==''?r.vd+'%':''}</td><td class="src">${src}</td></tr>`;}).join('');
+  $('#pend').innerHTML=pend.length?`<div class="pend"><h3>Pendências de conferência <span class="badge ${open.length?'warn':'ok'}">${open.length?open.length+' abertas':'tudo conferido'}</span></h3><ul>${pend.map((o,i)=>`<li class="${o.done?'done':''}"><label><input type="checkbox" data-act="ack" data-k="${esc(o.k)}"${o.done?' checked':''}><span>${esc(o.t)}</span></label></li>`).join('')}</ul></div>`:'';
+  $('#out').innerHTML=`${labelHTML(p,L)}
+  <div class="chips">${L.front.map(t=>`<span class="chip lupa">${esc(t)}</span>`).join('')||'<span class="chip">Sem lupa de rotulagem frontal (Anexo XV)</span>'}${open.length?`<span class="chip warn">${open.length} pendência(s) a conferir</span>`:''}</div>
+  <div class="btnrow"><button class="btn" data-act="copyLabel">Copiar tabela</button><button class="btn" data-act="htmlLabel">Baixar rótulo formatado</button><button class="btn" data-act="xlsLabel">Baixar Excel</button><button class="btn" data-act="docLabel">Baixar Word</button><button class="btn" data-act="csvLabel">Baixar CSV</button></div>
+  <details><summary>Sódio: cálculo automático <span class="mute">${fmt(stot,2)} mg/100 ml · ${fmt(stot*L.port/100,1)} mg por porção</span></summary>
+    <p class="mute sm">Sódio de cada insumo = fórmula química (massa de Na ÷ massa molar) ou valor da ficha técnica, × dosagem. Mais o sódio basal da água.</p>
+    <div class="tablewrap"><table class="plain"><thead><tr><th>Origem</th><th>mg/100 ml</th><th>%</th></tr></thead><tbody>${sodRows||'<tr><td colspan="3" class="mute">Nenhuma fonte de sódio.</td></tr>'}</tbody></table></div></details>
+  <details><summary>Memória de cálculo <span class="mute">valores exatos antes do arredondamento</span></summary>
+    <div class="tablewrap"><table class="plain"><thead><tr><th>Nutriente</th><th>100 ml</th><th>Porção</th><th>Declarado (100 ml · porção)</th><th>%VD</th><th>Principais fontes</th></tr></thead><tbody>${mem}</tbody></table></div></details>`;
+  U.lastLabel={p,L};
+}
+function labelText(){const {p,L}=U.lastLabel;const hd=['Nutriente','100 ml',fmt(L.port,2)+' ml','%VD'];return [['INFORMAÇÃO NUTRICIONAL'],...(L.pack?[['Porções por embalagem: '+L.pack]]:[]),['Porção: '+fmt(L.port,2)+' ml'+(p.packDesc?' ('+p.packDesc+')':'')],hd].concat(splitRows(L).rows.map(r=>[labelName(r.n),r.d100,r.dp,r.vd])).concat((splitRows(L).phrase||nsigPhrase(L))?[[splitRows(L).phrase||nsigPhrase(L)]]:[]).map(r=>r.join('\t'));}
+async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Tabela copiada.');}catch(e){const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('aria-label','Texto para copiar');document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('Tabela copiada.');}catch(_){toast('Selecione e copie o texto manualmente.');}ta.remove();}}
+async function saveFile(name,data,mime){if(!dl){toast('Download indisponível nesta visualização.');return;}try{await dl.save({filename:name,data:new Blob([data],{type:mime})});toast('Arquivo pronto.');}catch(e){if(e&&e.code==='declined')return;toast('Não foi possível baixar ('+(e&&e.code||'erro')+').');}}
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){let c=~0;for(let i=0;i<b.length;i++)c=CRCT[(c^b[i])&255]^(c>>>8);return (~c)>>>0;}
+function zipFiles(files){const enc=new TextEncoder();const parts=[],cen=[];let off=0;
+  for(const [name,str] of files){const nb=enc.encode(name),d=enc.encode(str),c=crc32(d);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(h.buffer),nb,d);
+    const ce=new DataView(new ArrayBuffer(46));ce.setUint32(0,0x02014b50,true);ce.setUint16(4,20,true);ce.setUint16(6,20,true);ce.setUint16(8,0x0800,true);ce.setUint16(14,0x21,true);ce.setUint32(16,c,true);ce.setUint32(20,d.length,true);ce.setUint32(24,d.length,true);ce.setUint16(28,nb.length,true);ce.setUint32(42,off,true);
+    cen.push(new Uint8Array(ce.buffer),nb);off+=30+nb.length+d.length;}
+  const csz=cen.reduce((a,b)=>a+b.length,0);const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,csz,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)]);}
+function labelModel(){const {p,L}=U.lastLabel;const SR=splitRows(L);const port=fmt(L.port,2)+' ml';const R=[];
+  R.push({k:'title',t:['INFORMAÇÃO NUTRICIONAL']});
+  if(L.pack)R.push({k:'info',t:['Porções por embalagem: '+L.pack]});
+  R.push({k:'infoEnd',t:['Porção: '+port+(p.packDesc?' ('+p.packDesc+')':'')]});
+  R.push({k:'head',t:['','100 ml',port,'%VD*']});
+  SR.rows.forEach(r=>R.push({k:'row',ind:r.n.ind,t:[labelName(r.n),r.d100,r.dp,r.vd]}));
+  const ph=SR.phrase||((L.omitted&&L.omitted.length)?nsigPhrase(L):'');if(ph)R.push({k:'note',t:[ph]});
+  R.push({k:'foot',t:['*Percentual de valores diários fornecidos pela porção.']});return {p,R};}
+const XRELS='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+function buildXlsx(R){const C='ABCD';const merges=[];const SPAN={title:3,info:1,infoEnd:4,note:8,foot:7};
+  const cell=(ref,t,s)=>t===''||t==null?`<c r="${ref}" s="${s}"/>`:`<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(t)}</t></is></c>`;
+  const rows=R.map((r,i)=>{const n=i+1;let cs='';
+    if(r.k in SPAN){const s=SPAN[r.k];cs=cell('A'+n,r.t[0],s)+cell('B'+n,'',s)+cell('C'+n,'',s)+cell('D'+n,'',s);merges.push(`<mergeCell ref="A${n}:D${n}"/>`);}
+    else{const a=r.k==='row'?[1,5,6][r.ind]||1:1;cs=r.t.map((t,c)=>cell(C[c]+n,t,c?2:a)).join('');}
+    return `<row r="${n}"${r.k==='note'?' ht="30" customHeight="1"':''}>${cs}</row>`;}).join('');
+  const M='http://schemas.openxmlformats.org/spreadsheetml/2006/main',RN='http://schemas.openxmlformats.org/officeDocument/2006/relationships',PR='http://schemas.openxmlformats.org/package/2006/relationships';
+  const bd=b=>`<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="${b}"><color auto="1"/></bottom><diagonal/></border>`;
+  const xf=(f,b,al)=>`<xf numFmtId="0" fontId="${f}" fillId="0" borderId="${b}" xfId="0" applyFont="1" applyBorder="1"${al?' applyAlignment="1"><alignment '+al+'/></xf>':'/>'}`;
+  const styles=`${XRELS}<styleSheet xmlns="${M}"><fonts count="3"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="12"/><name val="Arial"/></font><font><sz val="8"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>${bd('thin')}${bd('thick')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${xf(0,1,'vertical="center"')}${xf(0,1,'horizontal="center" vertical="center"')}${xf(1,1,'horizontal="center"')}${xf(0,2,'')}${xf(0,1,'horizontal="left" indent="1"')}${xf(0,1,'horizontal="left" indent="2"')}${xf(2,1,'wrapText="1"')}${xf(0,1,'wrapText="1" vertical="top"')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const sheet=`${XRELS}<worksheet xmlns="${M}"><cols><col min="1" max="1" width="42" customWidth="1"/><col min="2" max="3" width="12" customWidth="1"/><col min="4" max="4" width="10" customWidth="1"/></cols><sheetData>${rows}</sheetData><mergeCells count="${merges.length}">${merges.join('')}</mergeCells></worksheet>`;
+  return zipFiles([
+    ['[Content_Types].xml',`${XRELS}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['_rels/.rels',`${XRELS}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${RN}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',`${XRELS}<workbook xmlns="${M}" xmlns:r="${RN}"><sheets><sheet name="Rótulo" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`${XRELS}<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${RN}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${RN}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',styles],['xl/worksheets/sheet1.xml',sheet]]);}
+function buildDocx(R){const W=[3900,1200,1200,900],TOT=7200;
+  const par=(t,o={})=>`<w:p><w:pPr><w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/>${o.ind?`<w:ind w:left="${o.ind}"/>`:''}${o.c?'<w:jc w:val="center"/>':''}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${o.b?'<w:b/>':''}<w:sz w:val="${o.sz||20}"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r></w:p>`;
+  const tc=(w,inner,o={})=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.span?'<w:gridSpan w:val="4"/>':''}${o.thick?'<w:tcBorders><w:bottom w:val="single" w:sz="36" w:space="0" w:color="000000"/></w:tcBorders>':''}</w:tcPr>${inner}</w:tc>`;
+  const rows=R.map(r=>{let c;
+    if(r.k==='title')c=tc(TOT,par(r.t[0],{b:1,c:1,sz:24}),{span:1});
+    else if(r.k==='head')c=r.t.map((t,i)=>tc(W[i],par(t,{c:i>0}))).join('');
+    else if(r.k==='row')c=r.t.map((t,i)=>tc(W[i],par(t,i?{c:1}:{ind:r.ind*200}))).join('');
+    else c=tc(TOT,par(r.t[0],{sz:r.k==='foot'?16:20}),{span:1,thick:r.k==='infoEnd'});
+    return `<w:tr>${c}</w:tr>`;}).join('');
+  const b=s=>`<w:${s} w:val="single" w:sz="${s.startsWith('inside')?4:12}" w:space="0" w:color="000000"/>`;
+  const doc=`${XRELS}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:w="${TOT}" w:type="dxa"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(b).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows}</w:tbl><w:p/><w:sectPr/></w:body></w:document>`;
+  return zipFiles([
+    ['[Content_Types].xml',`${XRELS}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`],
+    ['_rels/.rels',`${XRELS}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`],
+    ['word/document.xml',doc]]);}
+function officeSave(kind){
+  if(!U.lastLabel)return;const {p,R}=labelModel();const x=kind==='xls';
+  const nm=(p.name.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'rotulo')+' - rotulo.'+(x?'xlsx':'docx');
+  let blob;try{blob=x?buildXlsx(R):buildDocx(R);}catch(e){toast('Não foi possível gerar o arquivo.');return;}
+  saveFile(nm,blob,x?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+}
+function officeSaveHtml(kind){
+  if(!U.lastLabel)return;const {p,L}=U.lastLabel;const SR=splitRows(L);
+  const base="border:1px solid #000;padding:2px 6px;font-family:Arial,Helvetica,sans-serif;font-size:10pt;mso-number-format:'\\@';";
+  const td=(t,s='',cs=0)=>`<td${cs?' colspan="'+cs+'"':''} style="${base}${s}">${esc(t)}</td>`;
+  const port=fmt(L.port,2)+' ml';
+  let rows=`<tr>${td('INFORMAÇÃO NUTRICIONAL','font-weight:bold;text-align:center;font-size:12pt;',4)}</tr>`;
+  if(L.pack)rows+=`<tr>${td('Porções por embalagem: '+L.pack,'',4)}</tr>`;
+  rows+=`<tr>${td('Porção: '+port+(p.packDesc?' ('+p.packDesc+')':''),'border-bottom:4px solid #000;',4)}</tr>`;
+  rows+=`<tr>${td('')}${td('100 ml','text-align:center;')}${td(port,'text-align:center;')}${td('%VD*','text-align:center;')}</tr>`;
+  SR.rows.forEach(r=>{rows+=`<tr>${td(labelName(r.n),'padding-left:'+(6+r.n.ind*10)+'pt;')}${td(r.d100,'text-align:center;')}${td(r.dp,'text-align:center;')}${td(r.vd,'text-align:center;')}</tr>`;});
+  [SR.phrase,(L.omitted&&L.omitted.length)?nsigPhrase(L):''].filter(Boolean).forEach(t=>{rows+=`<tr>${td(t,'white-space:normal;',4)}</tr>`;});
+  rows+=`<tr>${td('*Percentual de valores diários fornecidos pela porção.','font-size:8pt;',4)}</tr>`;
+  const ns=kind==='xls'?'xmlns:x="urn:schemas-microsoft-com:office:excel"':'xmlns:w="urn:schemas-microsoft-com:office:word"';
+  const doc=`<html xmlns:o="urn:schemas-microsoft-com:office:office" ${ns} xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(p.name)}</title></head><body><table style="border-collapse:collapse;border:2px solid #000"><col width="260"><col width="80"><col width="80"><col width="60">${rows}</table></body></html>`;
+  const nm=(p.name.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'rotulo')+' - rotulo.'+kind;
+  saveFile(nm,'\ufeff'+doc,kind==='xls'?'application/vnd.ms-excel':'application/msword');
+}
+let toastT;function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,2600);}
+
+/* ---------- INSUMOS ---------- */
+function renderInsumos(){
+  const q=U.q.trim().toLowerCase();
+  const list=S.ingredients.filter(i=>(!U.kind||i.kind===U.kind)&&(!q||i.name.toLowerCase().includes(q)||(i.code||'').toLowerCase().includes(q)));
+  const cur=curIng();if(cur)U.ing=cur.id;
+  view.innerHTML=`<div class="grid-ing"><aside class="panel list" aria-label="Lista de insumos">
+    <div class="field"><label for="iq">Buscar</label><input id="iq" type="search" data-act="iq" value="${esc(U.q)}" placeholder="nome ou código"></div>
+    <div class="field"><label for="ik">Tipo</label><select id="ik" data-act="ik"><option value="">Todos</option>${Object.entries(KINDS).map(([k,v])=>`<option value="${k}"${U.kind===k?' selected':''}>${esc(v)}</option>`).join('')}</select></div>
+    <button class="btn pri" data-act="ingNew">+ Novo insumo</button>
+    <ul class="ingl" id="ingl">${listHTML(list)}</ul></aside>
+    <section class="panel" id="idetail" aria-label="Detalhe do insumo">${cur?detailHTML(cur):'<p>Nenhum insumo.</p>'}</section></div>`;
+}
+function listHTML(list){return list.map(i=>`<li><button class="it${i.id===U.ing?' on':''}" data-act="ingSel" data-id="${esc(i.id)}"><span>${esc(i.name)}</span><small>${esc(KINDS[i.kind]||'')}${(i.flags||[]).length?' · a conferir':''}</small></button></li>`).join('')||'<li class="mute sm">Nada encontrado.</li>';}
+function naInfo(ing){const f=parseFormula(ing.naFormula);if(!ing.naFormula)return '<span class="mute">Sem fórmula: o sódio vem só da ficha técnica, se houver.</span>';if(!f)return '<span class="bad">Fórmula não reconhecida. Use símbolos como C6H5Na3O7·2H2O.</span>';const pct=f.na*AM.Na/f.mass;return `Massa molar ${fmt(f.mass,2)} g/mol · ${f.na} átomo(s) de Na · <b>${fmt(pct*100,2)}% de Na</b> · ${fmt(pct*1e5,0)} mg de Na por 100 g`;}
+function detailHTML(i){
+  const nutRows=Object.entries(i.nutrients||{}).sort((a,b)=>NUT.findIndex(n=>n.id===a[0])-NUT.findIndex(n=>n.id===b[0])).map(([nid,e])=>nutRowHTML(i,nid,e)).join('');
+  const have=Object.keys(i.nutrients||{});
+  return `<div class="fields">
+   <div class="field wide"><label for="in-name">Nome</label><input id="in-name" data-act="iField" data-f="name" value="${esc(i.name)}"></div>
+   <div class="field"><label for="in-kind">Tipo</label><select id="in-kind" data-act="iField" data-f="kind">${Object.entries(KINDS).map(([k,v])=>`<option value="${k}"${i.kind===k?' selected':''}>${esc(v)}</option>`).join('')}</select></div>
+   <div class="field"><label for="in-sup">Fornecedor</label><input id="in-sup" data-act="iField" data-f="supplier" value="${esc(i.supplier||'')}"></div>
+   <div class="field"><label for="in-code">Código</label><input id="in-code" data-act="iField" data-f="code" value="${esc(i.code||'')}"></div>
+   <div class="field"><label for="in-dose">Dosagem da ficha na bebida (g/L)</label><input id="in-dose" type="number" inputmode="decimal" step="any" min="0" data-act="iDose" value="${esc(i.defaultDose??'')}" placeholder="para unidades por ml de bebida"></div>
+   <div class="field wide"><label for="in-src">Origem dos dados (ficha, data)</label><input id="in-src" data-act="iField" data-f="source" value="${esc(i.source||'')}"></div></div>
+  ${(i.flags||[]).length?`<div class="pend"><h3>A conferir neste insumo</h3><ul>${i.flags.map((t,k)=>`<li><label><span>${esc(t)}</span></label><button class="x" data-act="flagDel" data-k="${k}" aria-label="Marcar como resolvido">resolver</button></li>`).join('')}</ul></div>`:''}
+  <h3>Sódio por fórmula química</h3>
+  <div class="field"><label for="in-na">Fórmula do composto</label><input id="in-na" list="formulas" data-act="iNa" value="${esc(i.naFormula||'')}" placeholder="ex.: C7H5NaO2">
+   <datalist id="formulas"><option value="C6H5Na3O7·2H2O"></option><option value="C6H5Na3O7"></option><option value="C7H5NaO2"></option><option value="C10H14N2Na2O8·2H2O"></option><option value="C6H12NNaO3S"></option><option value="C7H4NNaO3S·2H2O"></option><option value="NaCl"></option><option value="NaHCO3"></option></datalist></div>
+  <p class="sm" id="naInfo">${naInfo(i)}</p>
+  <h3>Composição por ficha técnica</h3>
+  <div class="tablewrap"><table class="lines" id="nuts"><thead><tr><th>Nutriente</th><th>Valor</th><th>Unidade da ficha</th><th>Por 100 g</th><th></th></tr></thead><tbody>${nutRows||'<tr><td colspan="5" class="mute">Nenhum nutriente. Importe a ficha abaixo ou adicione manualmente.</td></tr>'}</tbody></table></div>
+  <div class="inline"><label class="sr" for="addN">Nutriente a adicionar</label><select id="addN">${NUT.filter(n=>!have.includes(n.id)).map(n=>`<option value="${n.id}">${esc(labelName(n))}</option>`).join('')}</select><button class="btn" data-act="nutAdd">Adicionar</button></div>
+  <details class="imp" ${U.imp?'open':''}><summary>Importar ficha técnica</summary>
+    <p class="sm mute">Copie a tabela da ficha (PDF, e-mail ou Excel) e cole abaixo, uma linha por nutriente, ex.: <code>Vitamina B2 (riboflavina) 549 mg/kg</code>. Também aceita o arquivo da ficha em PDF (com texto selecionável), .csv ou .txt.</p>
+    <div class="field"><label for="impT">Texto da ficha</label><textarea id="impT" rows="6" data-act="impText" placeholder="Vitamina B6   594 mg/kg&#10;Vitamina B12  1,097 mg/kg&#10;Taurina       640000 mg/kg">${esc(U.impText||'')}</textarea></div>
+    <div class="inline wrap"><div class="field"><label for="impB">Se a linha não disser a base</label><select id="impB" data-act="impBase"><option value="kg"${U.impBase!=='100g'?' selected':''}>por kg do insumo</option><option value="100g"${U.impBase==='100g'?' selected':''}>por 100 g do insumo</option></select></div>
+     <div class="field"><label for="impF">Arquivo da ficha (PDF)</label><input id="impF" type="file" accept=".pdf,application/pdf,.csv,.txt,text/csv,text/plain" data-act="impFile"></div></div>
+    <div class="btnrow"><button class="btn pri" data-act="impRead">Ler texto</button>${sample?'<button class="btn" data-act="impClaude">Ler com Claude</button>':''}</div>
+    <div id="impPrev">${previewHTML()}</div></details>
+  <div class="btnrow end"><button class="btn" data-act="ingDup">Duplicar insumo</button><button class="btn ${U.confirm==='ingDel'?'danger':''}" data-act="ingDel">${U.confirm==='ingDel'?'Confirmar exclusão':'Excluir insumo'}</button></div>
+  <p class="bad sm" id="ingMsg">${esc(U.msg||'')}</p>`;
+}
+const badConv=u=>{const p=parseU(u);return '<span class="bad">'+(p&&p.mlBev?'informe a dosagem (g/L)':'unidade inválida')+'</span>';};
+function nutRowHTML(i,nid,e){const n=NBYID[nid];if(!n)return '';const v=per100g(nid,e.v,e.u,i.defaultDose);
+  return `<tr data-nid="${nid}"><td>${esc(labelName(n))}${e.note?`<div class="note">${esc(e.note)}</div>`:''}</td><td class="n"><input type="number" inputmode="decimal" step="any" data-act="nutVal" data-nid="${nid}" value="${esc(e.v)}" aria-label="Valor de ${esc(n.n)}"></td>
+  <td><select data-act="nutUnit" data-nid="${nid}" aria-label="Unidade de ${esc(n.n)}">${UNITS.map(u=>`<option${u===e.u?' selected':''}>${esc(u)}</option>`).join('')}${UNITS.includes(e.u)?'':`<option selected>${esc(e.u)}</option>`}</select></td>
+  <td class="n b" data-conv>${isFinite(v)?fmt(v,4)+' '+esc(n.u):badConv(e.u)}</td><td><button class="x" data-act="nutDel" data-nid="${nid}" aria-label="Remover ${esc(n.n)}">×</button></td></tr>`;}
+
+function parseNum(s){s=String(s).trim();if(/^0\.\d+$/.test(s))return parseFloat(s);if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s))return parseFloat(s.replace(/\./g,'').replace(',','.'));return parseFloat(s.replace(/\./g,s.includes(',')?'':'.').replace(',','.'));}
+function parseFicha(text,base){
+  const rows=[],skipped=[];
+  for(const raw of text.split(/\r?\n/)){
+    const line=raw.replace(/[;\t|]+/g,'  ').replace(/\.{3,}/g,' ').trim();if(!line)continue;
+    const nid=matchNutrient(line);
+    const re=/(\d[\d.,]*)\s*(mg|µg|μg|ug|mcg|kcal|kj|ui|iu|g|kg|%)(?![a-zA-Zµμ])(?:\s*\/\s*(100\s*g|\d+\s*ml|kg|g)(?![a-zA-Z])|\s+por\s+(100\s*g|kg|g)(?![a-zA-Z]))?/i;
+    const m=re.exec(line);
+    if(!nid||!m){skipped.push(raw.trim());continue;}
+    let unit=m[2].toLowerCase().replace('μ','µ').replace('mcg','µg').replace('iu','UI').replace('ui','UI').replace('kj','kJ');if(unit==='ug')unit='µg';
+    let b=(m[3]||m[4]||'').replace(/\s+/g,'');
+    let u=unit==='%'?'%':unit+'/'+(b||base);
+    const v=parseNum(m[1]);if(!isFinite(v)){skipped.push(raw.trim());continue;}
+    rows.push({nid,v,u,line:raw.trim(),on:true});
+  }
+  return {rows,skipped};
+}
+function previewHTML(){
+  const r=U.imp;if(!r)return '';
+  if(!r.rows.length)return `<p class="bad sm">Nenhum nutriente reconhecido. Confira o texto${sample?' ou use “Ler com Claude”':''}.</p>${skipHTML(r)}`;
+  return `<p class="sm">Confira antes de aplicar. Edite valor e unidade se precisar.</p><div class="tablewrap"><table class="lines"><thead><tr><th></th><th>Nutriente</th><th>Valor</th><th>Unidade</th><th>Por 100 g</th></tr></thead><tbody>${r.rows.map((x,k)=>{const v=per100g(x.nid,x.v,x.u,curIng().defaultDose);return `<tr><td><input type="checkbox" data-act="pvOn" data-k="${k}"${x.on?' checked':''} aria-label="Incluir ${esc(NBYID[x.nid].n)}"></td>
+    <td><select data-act="pvNid" data-k="${k}" aria-label="Nutriente">${NUT.map(n=>`<option value="${n.id}"${n.id===x.nid?' selected':''}>${esc(labelName(n))}</option>`).join('')}</select></td>
+    <td class="n"><input type="number" step="any" data-act="pvVal" data-k="${k}" value="${esc(x.v)}" aria-label="Valor"></td>
+    <td><select data-act="pvUnit" data-k="${k}" aria-label="Unidade">${UNITS.map(u=>`<option${u===x.u?' selected':''}>${esc(u)}</option>`).join('')}${UNITS.includes(x.u)?'':`<option selected>${esc(x.u)}</option>`}</select></td>
+    <td class="n b" id="pvc-${k}">${isFinite(v)?fmt(v,4)+' '+esc(NBYID[x.nid].u):badConv(x.u)}</td></tr>`;}).join('')}</tbody></table></div>
+    <div class="btnrow"><button class="btn pri" data-act="impApply">Aplicar ao insumo</button><button class="btn" data-act="impCancel">Descartar</button></div>${skipHTML(r)}`;
+}
+function loadPdfJs(){
+  if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+  return new Promise((res,rej)=>{const s=document.createElement('script');
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload=()=>{try{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(window.pdfjsLib);}catch(e){rej(e);}};
+    s.onerror=()=>rej(new Error('biblioteca de PDF indisponível'));document.head.appendChild(s);});
+}
+function itemsToLines(items){
+  const its=items.filter(i=>i.str&&i.str.trim()!=='').map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width||0}));
+  its.sort((a,b)=>b.y-a.y||a.x-b.x);
+  const lines=[];
+  for(const it of its){const L=lines[lines.length-1];if(L&&Math.abs(L.y-it.y)<=3)L.items.push(it);else lines.push({y:it.y,items:[it]});}
+  return lines.map(L=>{L.items.sort((a,b)=>a.x-b.x);let s='',end=null;for(const it of L.items){if(end!==null&&it.x-end>2)s+='  ';s+=it.s;end=it.x+it.w;}return s.trim();}).filter(Boolean).join('\n');
+}
+async function pdfToText(file){
+  const lib=await loadPdfJs();const doc=await lib.getDocument({data:await file.arrayBuffer()}).promise;const out=[];
+  for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p);const tc=await pg.getTextContent();out.push(itemsToLines(tc.items));}
+  return out.join('\n');
+}
+async function readPdf(f){
+  toast('Lendo o PDF…');
+  try{
+    const txt=await pdfToText(f);
+    if(!txt.trim()){toast('Este PDF não tem texto selecionável (parece escaneado). Digite ou cole os valores.');return;}
+    U.impText=txt;const ta=$('#impT');if(ta)ta.value=txt;
+    U.imp=parseFicha(txt,U.impBase||'kg');const pv=$('#impPrev');if(pv)pv.innerHTML=previewHTML();
+    toast(U.imp.rows.length?U.imp.rows.length+' nutriente(s) reconhecido(s). Confira a prévia.':'Nenhum nutriente reconhecido neste PDF.');
+  }catch(e){toast('Não foi possível ler o PDF. Cole o texto da ficha no campo ao lado.');}
+}
+function skipHTML(r){return r.skipped&&r.skipped.length?`<details><summary class="sm">${r.skipped.length} linha(s) ignorada(s)</summary><pre class="skip">${esc(r.skipped.slice(0,30).join('\n'))}</pre></details>`:'';}
+async function claudeParse(text,base){
+  const ids=NUT.map(n=>n.id+' = '+n.n+' ('+n.u+')').join('; ');
+  const prompt=`Extraia de uma ficha técnica de ingrediente alimentício a quantidade de cada nutriente/vitamina/mineral/substância. Responda SOMENTE com um array JSON de objetos {"nutriente": <id>, "valor": <número>, "unidade": <string>}. Use apenas estes ids: ${ids}. A unidade deve incluir a base, no formato mg/kg, µg/kg, g/100g, mg/100g, UI/g, kcal/100g etc.; se a ficha der o valor por volume de bebida pronta, use mg/100ml, mg/200ml, mg/350ml etc. Se a linha não disser a base, assuma "${base}". Use ponto decimal. Ignore linhas que não sejam nutrientes.\n\nFICHA:\n${text}`;
+  const arr=await sample.json(prompt);
+  return (Array.isArray(arr)?arr:[]).filter(o=>o&&NBYID[o.nutriente]&&isFinite(Number(o.valor))&&parseU(o.unidade)).map(o=>({nid:o.nutriente,v:Number(o.valor),u:String(o.unidade).replace('μ','µ'),line:'(Claude)',on:true}));
+}
+
+/* ---------- RESUMO ---------- */
+function renderResumo(){
+  const rows=S.products.map(p=>{const res=calcProduct(p,getIng);const L=buildLabel(p,res.T,{vdBasis:S.settings.vdBasis});const g=id=>(L.rows.find(r=>r.n.id===id)||{dp:'0',d100:'0',vd:''});
+    const vit=L.rows.filter(r=>r.n.g!=='macro').map(r=>r.n.n.replace(/^Vitamina /,'Vit. ').replace(/ \(.*\)$/,'')).join(', ');const pn=pendencias(p,res).filter(o=>!o.done).length;
+    return `<tr><td><a href="#rotulos" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</a></td><td class="n">${fmt(p.portion,2)}</td><td class="n">${g('energia').dp}</td><td class="n">${g('carb').dp}</td><td class="n">${g('acuc_add').dp}</td><td class="n">${g('sodio').dp}</td><td class="vit">${esc(vit)||'—'}</td><td>${L.front.map(t=>`<span class="chip lupa">${esc(t.replace('ALTO EM ',''))}</span>`).join('')}</td><td class="n">${pn?`<span class="badge warn">${pn}</span>`:'<span class="badge ok">0</span>'}</td></tr>`;}).join('');
+  view.innerHTML=`<section class="panel"><h2>Todos os produtos</h2><p class="mute sm">Valores já arredondados conforme o Anexo III, por porção. Clique no nome para abrir o rótulo completo.</p>
+  <div class="tablewrap"><table class="plain wide"><thead><tr><th>Produto</th><th>Porção (ml)</th><th>kcal</th><th>Carb. (g)</th><th>Aç. adic. (g)</th><th>Sódio (mg)</th><th>Vitaminas e minerais</th><th>Lupa</th><th>A conferir</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+
+/* ---------- REFERÊNCIA ---------- */
+function renderRef(){
+  const vdr=NUT.filter(n=>n.vdr).map(n=>`<tr><td>${esc(n.n)}</td><td>${esc(n.u)}</td><td class="n">${fmt(n.vdr,2)}</td><td class="n">${n.g==='macro'?(n.id==='acuc_add'?'sem açúcar adicionado → 0':'≤ '+fmt(n.sig,1)+' '+n.u+' → 0'):'—'}</td><td class="sm mute">${esc(n.vnote||'')}</td></tr>`).join('');
+  view.innerHTML=`<div class="grid2"><section class="panel"><h2>Arredondamento (Anexo III)</h2>
+  <div class="tablewrap"><table class="plain"><thead><tr><th>Faixa</th><th>Regra</th><th>Expressão</th></tr></thead><tbody>
+  <tr><td>≥ 10</td><td>1ª casa ≥ 5 arredonda para cima</td><td>inteiro</td></tr>
+  <tr><td>≥ 1 e &lt; 10</td><td>2ª casa ≥ 5 arredonda a 1ª para cima</td><td>1 decimal (inteiro se a 1ª casa for 0)</td></tr>
+  <tr><td>&lt; 1 g</td><td>2ª casa ≥ 5 arredonda a 1ª para cima</td><td>1 decimal</td></tr>
+  <tr><td>&lt; 1 mg ou µg</td><td>3ª casa ≥ 5 arredonda a 2ª para cima</td><td>2 decimais (1 se a 2ª casa for 0)</td></tr></tbody></table></div>
+  <h3>Testar um valor</h3><div class="inline wrap"><div class="field"><label for="tv">Valor exato</label><input id="tv" type="number" step="any" inputmode="decimal" data-act="tst" value="1.005"></div><div class="field"><label for="tu">Unidade</label><select id="tu" data-act="tst"><option>g</option><option>mg</option><option>µg</option></select></div></div><p class="big" id="tout"></p>
+  <h3>%VD</h3><fieldset class="radio"><legend class="sr">Base do cálculo do %VD</legend>
+   <label><input type="radio" name="vdb" value="exact" data-act="vdb"${S.settings.vdBasis!=='rounded'?' checked':''}> Calcular sobre o valor exato (padrão)</label>
+   <label><input type="radio" name="vdb" value="rounded" data-act="vdb"${S.settings.vdBasis==='rounded'?' checked':''}> Calcular sobre o valor já arredondado da porção</label></fieldset>
+  <p class="sm mute">A IN 75 anexada define o arredondamento das quantidades, não o do %VD. O %VD é arredondado para número inteiro. Confirme a regra de %VD na RDC 429/2020.</p>
+  <h3>Outras regras aplicadas</h3><ul class="sm rules"><li>Anexo IV: o valor vira 0 quando é não significativo por 100 ml <b>e</b> por porção. Carboidratos só zeram se açúcares totais zerarem; gorduras totais só zeram com saturadas e trans zeradas.</li><li>Anexo XI: ordem e unidades dos constituintes. Vitaminas, minerais e outras substâncias só entram se houver quantidade.</li><li>Anexo VI: porções por embalagem inteiras, ou “Cerca de” quando fracionadas. Embalagem abaixo de 473 ml: a porção é a unidade e a linha “Porções por embalagem” não aparece.</li><li>Anexo XV: lupa se líquido ≥ 7,5 g de açúcar adicionado, ≥ 3 g de gordura saturada ou ≥ 300 mg de sódio por 100 ml.</li><li>Anexo XXII: se um insumo não informa energia, estima por 4 kcal/g (carboidratos e proteínas) e 9 kcal/g (gorduras).</li><li>Anexo XXIII: UI de vitaminas A, D e E convertidas para µg RAE, µg e mg.</li></ul></section>
+  <section class="panel"><h2>Valores diários de referência (Anexo II)</h2><div class="tablewrap"><table class="plain"><thead><tr><th>Constituinte</th><th>Unid.</th><th>VDR</th><th>Não significativo (Anexo IV)</th><th></th></tr></thead><tbody>${vdr}</tbody></table></div></section></div>`;
+  tst();
+}
+function tst(){const v=num($('#tv').value),u=$('#tu').value;const r=roundDecl(v,u);$('#tout').innerHTML=`<b>${esc(r.text)}</b> ${esc(u)} <span class="mute sm">declarado</span>`;}
+
+/* ---------- DADOS ---------- */
+function renderDados(){
+  view.innerHTML=`<section class="panel narrow"><h2>Seus dados</h2>
+  <p class="sm">Insumos, fichas e produtos ficam salvos neste navegador. Para não perder nada ao trocar de computador ou limpar o navegador, baixe uma cópia.</p>
+  <div class="btnrow"><button class="btn pri" data-act="bkExport">Baixar cópia (JSON)</button></div>
+  <div class="field"><label for="bkf">Restaurar de uma cópia</label><input id="bkf" type="file" accept=".json,application/json" data-act="bkImport"></div>
+  <p class="sm" id="bkmsg" role="status"></p>
+  <h3>Restaurar dados originais</h3><p class="sm mute">Volta aos ${SEED.ingredients.length} insumos e ${SEED.products.length} produtos migrados da planilha. Suas alterações serão perdidas.</p>
+  <button class="btn ${U.confirm==='reset'?'danger':''}" data-act="reset">${U.confirm==='reset'?'Confirmar: apagar alterações':'Restaurar originais'}</button></section>`;
+}
+
+/* ---------- eventos ---------- */
+const A={
+  prodSel(el){U.prod=el.value;U.confirm=null;renderRotulos();},
+  prodNew(){const p={id:uid('p'),name:'Novo produto',portion:350,pack:350,packDesc:'1 lata',waterNa:0.76,lines:[],notes:[]};S.products.push(p);U.prod=p.id;save();renderRotulos();},
+  prodDup(){const p=clone(curProd());p.id=uid('p');p.name+=' (cópia)';p.ack=[];S.products.push(p);U.prod=p.id;save();renderRotulos();},
+  prodDel(){if(U.confirm!=='prodDel'){U.confirm='prodDel';renderRotulos();return;}S.products=S.products.filter(p=>p.id!==U.prod);U.prod=null;U.confirm=null;save();renderRotulos();},
+  pField(el){const p=curProd();const f=el.dataset.f;p[f]=['name','packDesc'].includes(f)?el.value:num(el.value);save();updateOut();},
+  lineIng(el){curProd().lines[+el.dataset.i].ing=el.value;save();updateOut();},
+  lineDose(el){curProd().lines[+el.dataset.i].dose=num(el.value);save();updateOut();},
+  lineDel(el){curProd().lines.splice(+el.dataset.i,1);save();$('#lines').innerHTML=linesHTML(curProd());updateOut();},
+  lineAdd(){const p=curProd();p.lines.push({ing:S.ingredients[0].id,dose:0});save();$('#lines').innerHTML=linesHTML(p);updateOut();const i=p.lines.length-1;const e=$('#li-'+i);if(e)e.focus();},
+  ack(el){const p=curProd();p.ack=p.ack||[];const k=el.dataset.k;if(el.checked){if(!p.ack.includes(k))p.ack.push(k);}else p.ack=p.ack.filter(x=>x!==k);save();const pos=el.closest('li');updateOut();},
+  copyLabel(){copyText(labelText().join('\n'));},
+  csvLabel(){saveFile((curProd().name.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'tabela')+'.csv','﻿'+labelText().slice(3).map(l=>l.split('\t').map(c=>'"'+c.replace(/"/g,'""')+'"').join(';')).join('\r\n'),'text/csv');},
+  htmlLabel(){const el=$('#out .label');if(!el)return;const nm=curProd().name;const css='body{margin:24px;background:#fff}'+$$('style').map(s=>s.textContent).join('\n').split('\n').filter(l=>/^\.(label|lb-)/.test(l.trim())).join('\n');saveFile((nm.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'rotulo')+' - rotulo.html','<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+esc(nm)+'</title><style>'+css+'</style></head><body>'+el.outerHTML+'</body></html>','text/html');},
+  xlsLabel(){officeSave('xls');},
+  docLabel(){officeSave('doc');},
+  open(el,ev){U.prod=el.dataset.id;},
+  /* insumos */
+  iq(el){U.q=el.value;$('#ingl').innerHTML=listHTML(S.ingredients.filter(i=>(!U.kind||i.kind===U.kind)&&(!U.q.trim()||i.name.toLowerCase().includes(U.q.trim().toLowerCase())||(i.code||'').toLowerCase().includes(U.q.trim().toLowerCase()))));},
+  ik(el){U.kind=el.value;renderInsumos();},
+  ingSel(el){U.ing=el.dataset.id;U.imp=null;U.impText='';U.confirm=null;U.msg='';renderInsumos();},
+  ingNew(){const i={id:uid('i'),name:'Novo insumo',kind:'outro',supplier:'',code:'',source:'',nutrients:{},flags:[]};S.ingredients.push(i);reindex();U.ing=i.id;U.q='';U.kind='';save();renderInsumos();const e=$('#in-name');if(e){e.focus();e.select();}},
+  ingDup(){const i=clone(curIng());i.id=uid('i');i.name+=' (cópia)';S.ingredients.push(i);reindex();U.ing=i.id;save();renderInsumos();},
+  ingDel(){const i=curIng();const used=S.products.filter(p=>p.lines.some(l=>l.ing===i.id));if(used.length){U.msg='Em uso por: '+used.map(p=>p.name).join(', ')+'. Remova das formulações antes de excluir.';U.confirm=null;renderInsumos();return;}
+    if(U.confirm!=='ingDel'){U.confirm='ingDel';U.msg='';renderInsumos();return;}S.ingredients=S.ingredients.filter(x=>x.id!==i.id);reindex();U.ing=null;U.confirm=null;U.msg='';save();renderInsumos();},
+  iField(el){const i=curIng();i[el.dataset.f]=el.value;save();if(el.dataset.f==='name'||el.dataset.f==='kind')$('#ingl').innerHTML=listHTML(S.ingredients.filter(x=>(!U.kind||x.kind===U.kind)));},
+  iDose(el){const i=curIng();i.defaultDose=num(el.value,null);save();$$('#nuts [data-act=nutVal]').forEach(x=>convCell(x,i));},
+  iNa(el){const i=curIng();i.naFormula=el.value.trim();save();$('#naInfo').innerHTML=naInfo(i);},
+  flagDel(el){curIng().flags.splice(+el.dataset.k,1);save();renderInsumos();},
+  nutVal(el){const i=curIng();const e=i.nutrients[el.dataset.nid];e.v=num(el.value);delete e.derived;save();convCell(el,i);},
+  nutUnit(el){const i=curIng();i.nutrients[el.dataset.nid].u=el.value;save();convCell(el,i);},
+  nutDel(el){delete curIng().nutrients[el.dataset.nid];save();renderInsumos();},
+  nutAdd(){const nid=$('#addN').value;if(!nid)return;const n=NBYID[nid];curIng().nutrients[nid]={v:0,u:nid==='energia'?'kcal/100g':(curIng().kind==='premix'?'mg/kg':'g/100g')};save();renderInsumos();const r=$(`[data-act=nutVal][data-nid=${nid}]`);if(r){r.focus();r.select();}},
+  impText(el){U.impText=el.value;},
+  impBase(el){U.impBase=el.value;},
+  impFile(el){const f=el.files[0];if(!f)return;if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){readPdf(f);return;}const r=new FileReader();r.onload=()=>{U.impText=String(r.result);$('#impT').value=U.impText;};r.readAsText(f);},
+  impRead(){U.imp=parseFicha($('#impT').value,U.impBase||'kg');$('#impPrev').innerHTML=previewHTML();},
+  async impClaude(el){const t=$('#impT').value.trim();if(!t){toast('Cole o texto da ficha primeiro.');return;}el.disabled=true;el.textContent='Lendo…';
+    try{const rows=await claudeParse(t,U.impBase==='100g'?'100g':'kg');U.imp={rows,skipped:[]};}catch(e){U.imp={rows:[],skipped:[]};toast('Não foi possível ler com Claude. Use “Ler texto”.');}
+    $('#impPrev').innerHTML=previewHTML();el.disabled=false;el.textContent='Ler com Claude';},
+  pvOn(el){U.imp.rows[+el.dataset.k].on=el.checked;},
+  pvNid(el){U.imp.rows[+el.dataset.k].nid=el.value;pvConv(+el.dataset.k);},
+  pvVal(el){U.imp.rows[+el.dataset.k].v=num(el.value);pvConv(+el.dataset.k);},
+  pvUnit(el){U.imp.rows[+el.dataset.k].u=el.value;pvConv(+el.dataset.k);},
+  impApply(){const i=curIng();let c=0,semDose=0;U.imp.rows.filter(r=>r.on&&isFinite(Number(r.v))&&parseU(r.u)).forEach(r=>{i.nutrients[r.nid]={v:r.v,u:r.u};c++;if(!isFinite(per100g(r.nid,r.v,r.u,i.defaultDose)))semDose++;});
+    i.source=(i.source?i.source+' · ':'')+'ficha importada em '+new Date().toLocaleDateString('pt-BR');U.imp=null;U.impText='';save();renderInsumos();toast(c+' nutriente(s) aplicado(s).'+(semDose?' Informe a dosagem da ficha (g/L) para converter '+semDose+' valor(es) por ml.':''));if(semDose){const d=$('#in-dose');if(d)d.focus();}},
+  impCancel(){U.imp=null;$('#impPrev').innerHTML='';},
+  /* ref/dados */
+  tst(){tst();},
+  vdb(el){S.settings.vdBasis=el.value;save();},
+  async bkExport(){await saveFile('calculadora-nutricional-backup.json',JSON.stringify(S,null,1),'application/json');},
+  bkImport(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(String(r.result));if(!Array.isArray(o.ingredients)||!Array.isArray(o.products))throw 0;S=o;S.settings=S.settings||{vdBasis:'exact'};reindex();U.prod=null;U.ing=null;save();$('#bkmsg').textContent='Cópia restaurada: '+S.ingredients.length+' insumos e '+S.products.length+' produtos.';}catch(e){$('#bkmsg').textContent='Arquivo inválido: use uma cópia baixada por este app.';}};r.readAsText(f);},
+  reset(){if(U.confirm!=='reset'){U.confirm='reset';renderDados();return;}S=clone(SEED);S.settings={vdBasis:'exact'};reindex();U.prod=null;U.ing=null;U.confirm=null;save();renderDados();toast('Dados originais restaurados.');},
+};
+function convCell(el,i){const tr=el.closest('tr');const nid=tr.dataset.nid;const e=i.nutrients[nid];const v=per100g(nid,e.v,e.u,i.defaultDose);tr.querySelector('[data-conv]').innerHTML=isFinite(v)?fmt(v,4)+' '+esc(NBYID[nid].u):badConv(e.u);}
+function pvConv(k){const x=U.imp.rows[k];const v=per100g(x.nid,x.v,x.u,curIng().defaultDose);const c=$('#pvc-'+k);if(c)c.innerHTML=isFinite(v)?fmt(v,4)+' '+esc(NBYID[x.nid].u):badConv(x.u);}
+function dispatch(ev){const el=ev.target.closest('[data-act]');if(!el)return;const t=ev.type;const tag=el.tagName,type=el.type;
+  const live=(tag==='INPUT'&&['text','number','search'].includes(type))||tag==='TEXTAREA';
+  if(t==='click'&&(tag==='BUTTON'||el.tagName==='A'))return A[el.dataset.act]&&A[el.dataset.act](el,ev);
+  if(t==='input'&&live)return A[el.dataset.act]&&A[el.dataset.act](el,ev);
+  if(t==='change'&&!live&&tag!=='BUTTON'&&tag!=='A')return A[el.dataset.act]&&A[el.dataset.act](el,ev);
+}
+view.addEventListener('click',dispatch);view.addEventListener('input',dispatch);view.addEventListener('change',dispatch);
+window.addEventListener('hashchange',route);
+
+/* ---------- início ---------- */
+S=load()||clone(SEED);S.settings=S.settings||{vdBasis:'exact'};reindex();route();
+if(window.claude&&claude.use){
+  claude.use('sample').then(s=>{sample=s;if(U.tab==='insumos')renderInsumos();}).catch(()=>{});
+  claude.use('downloads').then(d=>{dl=d;}).catch(()=>{});
+}
+})();
+
+</script>
+
+</body></html>
