@@ -1,5 +1,5 @@
 /* Preencha com os dados do SEU projeto no Supabase (Project Settings > API). */
 window.APP_CONFIG={
-  url:'COLE_AQUI_A_PROJECT_URL',
-  key:'COLE_AQUI_A_CHAVE_ANON_PUBLIC'
+  url:'https://mvcybfzfsqkiuziygnsm.supabase.co',
+  key:'sb_publishable_TFC7Hv3i_yM_2mw-0-ViDw_UbI3tNR4'
 };
